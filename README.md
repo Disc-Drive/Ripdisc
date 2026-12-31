@@ -6,10 +6,10 @@ Ripdisc is a desktop media-ripping application for Windows and Ubuntu/Kubuntu. I
 
 On the terminal-redesign branch, the desktop packaging workflow builds four x64 files and uploads directly to a draft release and publishes the development prerelease when both platform jobs pass (no Actions artifact storage required):
 
-- Windows installer: Ripdisc-1.1.1-windows-setup.exe
-- Windows portable: Ripdisc-1.1.1-windows-portable.exe
-- Linux AppImage: Ripdisc-1.1.1-linux-x64.AppImage
-- Debian/Ubuntu package: Ripdisc-1.1.1-linux-x64.deb
+- Windows installer: Ripdisc-1.1.2-windows-setup.exe
+- Windows portable: Ripdisc-1.1.2-windows-portable.exe
+- Linux AppImage: Ripdisc-1.1.2-linux-x64.AppImage
+- Debian/Ubuntu package: Ripdisc-1.1.2-linux-x64.deb
 
 Install the Windows installer or Debian package and open Ripdisc from the application menu. The portable EXE runs directly. For AppImage, use your file manager to allow execution, then double-click; on systems lacking FUSE support the Debian package is the simplest alternative. Packages are unsigned. No Node.js, npm or manually launched PowerShell script is required after installation.
 
@@ -26,8 +26,8 @@ Linux SFTP uses OpenSSH with strict host verification. Set your existing OpenSSH
 ## Workflow
 
 1. Insert a supported movie/TV disc; choose the optical drive and edit the title if necessary.
-2. Select Movie or TV series. TV mode retains episode numbering by season and allows a minimum title length.
-3. Select local output or a configured NAS destination.
+2. Select Movie, TV series, Anime movie, or Anime series. For either series type, declare the season, disc number and starting episode. Ripdisc suggests the next episode from existing season history and recognizes season/disc identifiers when present in optical volume labels. A different disc keeps the series title; change it when switching shows. Override the starting episode whenever needed. Titles that pass the minimum length filter are numbered in natural MakeMKV filename order. A tracked disc suggests its previously recorded range; an overlapping range belonging to another disc is rejected. History advances only after successful output transfer.
+3. Select local output or a configured NAS destination. Matching named destinations (Movies, TV, Anime Movies, Anime Shows/Series) are automatically selected when changing content type. Configure actual anime folders in Settings; no NAS folders are guessed or created.
 4. Start the rip and view the stage progress and log. Settings lets you choose the encoding engine and working directory.
 
 The default HEVC encoder uses NVIDIA NVENC when detected and falls back to CPU x265 if unavailable. Explicit NVIDIA/CPU choices are available. The original quality 18, 1080p MP4 workflow is retained.
@@ -35,6 +35,10 @@ The default HEVC encoder uses NVIDIA NVENC when detected and falls back to CPU x
 Configuration seeds from the repository's existing config.json and is saved to per-user application data. The default working path is C:\Rips on Windows and ~/Rips on Linux. A local file is SHA-256 verified and will not overwrite a different existing file. Successful NAS uploads are not independently remote-checksum-verified. The application retains the working files of failed jobs and removes only the successful job's temporary files. Windows NAS configuration without a fingerprint retains the legacy unpinned-host warning; Linux always verifies host identity.
 
 This release does not yet add audio CD, game disc, cartridge, or OmniDrive support.
+
+## Updates
+
+Use the Updates button or Settings > Check for updates. For direct downloads from the private repository, install GitHub CLI and authenticate once with `gh auth login` using an account with access to Disc-Drive/Ripdisc. No token is stored by Ripdisc. The updater checks only published terminal-redesign release tags, picks the correct Windows installed/portable or Linux Debian/AppImage package, downloads to Downloads/Ripdisc-updates, and verifies SHA-256 before opening it. Portable builds run the new copy, leaving the previous executable intact; Debian packages use the system package manager. If GitHub CLI is unavailable or not authenticated, the button offers the releases page in your signed-in browser.
 
 ## Build from source
 
@@ -48,4 +52,4 @@ npm start
 
 On Windows run `npm run build:win`; on Ubuntu/Kubuntu run `npm run build:linux`. Packages are placed in dist/. The private GitHub Actions workflow builds natively on both platforms and creates a prerelease from the development branch only.
 
-Tests run with Node's built-in test runner, using mocked drive and external-command adapters plus real local file copying/hash verification. CI also launches the packaged Electron application on each platform, clicks drive refresh, opens settings, selects a fixture output folder, saves settings, and verifies native drive enumeration without assuming a physical optical drive. No build is published unless these desktop tests pass. Hardware/MakeMKV/HandBrake/NAS integration still requires verification on an actual workstation. If the UI cannot connect to its backend, it now displays an error and writes local diagnostics to ripdisc-diagnostics.log in the application's user-data folder.
+Tests run with Node's built-in test runner, using mocked drive and external-command adapters plus real local file copying/hash verification. CI also launches the packaged Electron application on each platform, clicks drive refresh, opens settings, selects a fixture output folder, saves settings, checks episode continuation, anime modes and destinations, update-button IPC, and verifies native drive enumeration without assuming a physical optical drive. No build is published unless these desktop tests pass. Hardware/MakeMKV/HandBrake/NAS integration still requires verification on an actual workstation. If the UI cannot connect to its backend, it now displays an error and writes local diagnostics to ripdisc-diagnostics.log in the application's user-data folder.

@@ -32,12 +32,14 @@ function storeDestination(value) {
 }
 
 let config = { nas: { paths: [] } };
-let drives = [], scanning = false, busy = false, activityVisible = true, startedAt = 0, titleDirty = false, follow = true;
+let drives = [], scanning = false, busy = false, activityVisible = true, startedAt = 0, follow = true;
+let episodeRevision = 0, episodeLoading = false, episodeError = '', episodeManual = false, episodeData = null, nextDisc = null;
 let selectionKey = '', logBuffer = '', scanFailed = false, logFrame = null;
 const steps = ['scan', 'rip', 'encode', 'transfer', 'complete'];
 const drive = () => drives.find(d => d.letter === $('driveSelect').value);
 const driveName = id => /^[A-Z]$/.test(id || '') ? id + ':' : id;
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
+const episodic = () => ['tv','anime-series'].includes(mode());
 const dest = () => $('destType').value;
 function option(value, label) { return new Option(label, value); }
 function showNotice(msg, error = false) {
@@ -49,14 +51,91 @@ function setChip(el, text, state) {
   el.append(document.createElement('i'), document.createTextNode(text));
   el.dataset.state = state;
 }
+function episodeFieldsValid() {
+  return ['season','discNumber','startingEpisode','minLength'].every(id => $(id).validity.valid);
+}
+function episodePreview() {
+  if (!episodic() || !episodeData || episodeLoading) return;
+  if (!$('startingEpisode').validity.valid) { $('episodeProgress').textContent = 'Enter a valid starting episode.'; return; }
+  const start = Number($('startingEpisode').value);
+  const tag = 'S' + String($('season').value).padStart(2,'0') + 'E' + String(start).padStart(2,'0');
+  const prior = episodeData.recorded;
+  const note = prior ? 'Disc already recorded: E' + String(prior.firstEpisode).padStart(2,'0') + '–E' + String(prior.lastEpisode).padStart(2,'0') + '. ' : '';
+  $('episodeProgress').textContent = note + 'Next unassigned episode: ' + episodeData.nextEpisode + '. Starting file: ' + tag + '.';
+}
+async function refreshEpisodeProgress(reset = false) {
+  if (reset) episodeManual = false;
+  const revision = ++episodeRevision;
+  episodeData = null;
+  episodeError = '';
+  episodeLoading = false;
+  if (!episodic()) { $('episodeProgress').textContent = ''; updateAvailability(); return; }
+  if (!$('discName').value.trim() || !$('season').validity.valid || !$('discNumber').validity.valid) {
+    $('episodeProgress').textContent = 'Enter the series title, season and disc number.';
+    updateAvailability(); return;
+  }
+  episodeLoading = true;
+  $('episodeProgress').textContent = 'Checking episode history…';
+  updateAvailability();
+  try {
+    const progress = await api.getEpisodeProgress({discName:$('discName').value,season:$('season').value,discNumber:$('discNumber').value});
+    if (revision !== episodeRevision) return;
+    episodeData = progress;
+    if (!episodeManual) $('startingEpisode').value = progress.suggestedEpisode;
+  } catch (err) {
+    if (revision !== episodeRevision) return;
+    episodeError = err.message || 'Unable to read episode history.';
+    $('episodeProgress').textContent = episodeError;
+    $('episodeProgress').classList.add('error');
+  } finally {
+    if (revision === episodeRevision) {
+      episodeLoading = false;
+      if (!episodeError) { $('episodeProgress').classList.remove('error'); episodePreview(); }
+      updateAvailability();
+    }
+  }
+}
+function applyDiscMetadata(label, fallback = false) {
+  const season = /(?:^|[ _.-])(?:SEASON|S)[ _.-]*0*(\d{1,2})(?=$|[ _.-]|DISC|DISK)/i.exec(label || '');
+  const disc = /(?:DISC|DISK|DVD)[ _.-]*0*(\d{1,3})(?=$|[ _.-])/i.exec(label || '');
+  if (season && Number(season[1]) > 0) $('season').value = Number(season[1]);
+  if (disc && Number(disc[1]) > 0) $('discNumber').value = Number(disc[1]);
+  else if (fallback && nextDisc) $('discNumber').value = Math.min(999,nextDisc);
+  nextDisc = null;
+}
+function selectModeDestination() {
+  if (!config.nas?.enabled) return;
+  const names = {
+    movie:/^(?:movies?|films?)$/i,
+    tv:/^(?:tv(?: shows?| series)?|shows?|series)$/i,
+    'anime-movie':/^(?:anime\s*(?:movies?|films?)|(?:movies?|films?)\s*anime)$/i,
+    'anime-series':/^(?:anime(?:\s*(?:tv(?: shows?)?|shows?|series))?|(?:tv|shows?|series)\s*anime)$/i
+  };
+  const paths = config.nas.paths || [];
+  const index = paths.findIndex(p=>p.path && names[mode()]?.test(String(p.name||'').replace(/[_-]/g,' ').trim()));
+  // Do not invent a NAS folder. If no anime destination is configured, use the
+  // local selection instead of silently archiving anime into Movies or TV.
+  if (index !== -1) { $('destType').value = 'nas_' + index; syncDestination(); storeDestination(dest()); }
+  else if (mode().startsWith('anime')) { $('destType').value = 'local'; syncDestination(); storeDestination(dest()); }
+}
+function syncMode(reset = false) {
+  $('tvFields').hidden = !episodic();
+  for (const el of $('tvFields').querySelectorAll('input')) el.disabled = !episodic() || busy;
+  $('discName').placeholder = episodic() ? 'Series title' : 'Film title';
+  if (episodic() && reset) applyDiscMetadata(drive()?.label);
+  refreshEpisodeProgress(reset);
+}
 function updateAvailability() {
-  const valid = !busy && !scanFailed && !!drive()?.loaded && !!$('discName').value.trim() &&
+  const valid = !busy && !scanFailed && (!episodic() || (episodeFieldsValid() && !!episodeData && !episodeLoading && !episodeError)) && !!drive()?.loaded && !!$('discName').value.trim() &&
     (dest() === 'local' ? !!$('folderPath').value.trim() : !!config.nas?.paths?.[Number(dest().slice(4))]?.path);
   $('startRip').disabled = !valid;
   if (busy) return;
   if (scanFailed) showNotice('Drive detection failed. Refresh to retry.', true);
   else if (!drive()?.loaded) showNotice('Insert a disc in the selected drive.');
   else if (!$('discName').value.trim()) showNotice('Enter a title.');
+  else if (episodic() && !episodeFieldsValid()) showNotice('Enter a valid season, disc and starting episode.');
+  else if (episodic() && episodeLoading) showNotice('Checking episode history…');
+  else if (episodic() && episodeError) showNotice(episodeError, true);
   else if (dest() === 'local' && !$('folderPath').value.trim()) showNotice('Choose an output folder.');
   else showNotice('Ready to rip.');
 }
@@ -64,9 +143,14 @@ function updateDrive(forceTitle = false) {
   const selected = drive();
   const nextKey = selected ? selected.letter + ':' + selected.label + ':' + selected.loaded : '';
   if (forceTitle || nextKey !== selectionKey) {
-    if (!busy && (forceTitle || !titleDirty || nextKey !== selectionKey)) {
-      $('discName').value = selected?.label || '';
-      titleDirty = false;
+    if (!busy) {
+      if (!episodic() || !$('discName').value.trim()) {
+        $('discName').value = selected?.label || '';
+      }
+      if (episodic() && selected?.loaded) {
+        applyDiscMetadata(selected.label, true);
+        refreshEpisodeProgress(true);
+      }
     }
     selectionKey = nextKey;
   }
@@ -130,9 +214,10 @@ function setBusy(value) {
   busy = value;
   for (const el of $('ripForm').querySelectorAll('input, select, button')) el.disabled = value;
   $('refresh').disabled = value;
+  $('updates').disabled = value;
   $('clearLog').disabled = value;
   $('startRip').querySelector('span').textContent = value ? 'Ripping…' : 'Start rip';
-  if (!value) updateAvailability();
+  if (!value) { for (const el of $('tvFields').querySelectorAll('input')) el.disabled = !episodic(); updateAvailability(); }
 }
 function writeLog(text) {
   const el = $('log');
@@ -169,6 +254,10 @@ function jobStatus(status) {
   if (complete || failed) {
     updateElapsed();
     setBusy(false);
+    if (complete && status.tracking) {
+      nextDisc = status.tracking.discNumber + 1;
+      refreshEpisodeProgress(true);
+    }
     writeLog('\n' + status.message + '\n');
     showNotice(status.message, failed);
     refreshDrives();
@@ -178,7 +267,7 @@ async function start(event) {
   event.preventDefault();
   if (busy || $('startRip').disabled) return;
   const data = { discName: $('discName').value, driveLetter: $('driveSelect').value, destinationType: dest() === 'local' ? 'local' : 'nas',
-    localPath: $('folderPath').value, nasIndex: Number(dest().slice(4)), mode: mode(), season: $('season').value, minLength: $('minLength').value };
+    localPath: $('folderPath').value, nasIndex: Number(dest().slice(4)), mode: mode(), season: $('season').value, discNumber: $('discNumber').value, startingEpisode: $('startingEpisode').value, minLength: $('minLength').value };
   setBusy(true);
   startedAt = Date.now();
   $('elapsed').textContent = '00:00';
@@ -199,10 +288,18 @@ function showActivity(visible) {
 $('refresh').addEventListener('click', refreshDrives);
 $('settings').addEventListener('click', action(() => api.openSettings()));
 $('driveSelect').addEventListener('change', () => updateDrive(true));
-$('discName').addEventListener('input', () => { titleDirty = true; updateAvailability(); });
+$('discName').addEventListener('input', () => { nextDisc = null; if (episodic()) refreshEpisodeProgress(true); else updateAvailability(); });
+for (const id of ['season','discNumber']) $(id).addEventListener('input', () => { nextDisc = null; refreshEpisodeProgress(true); });
+$('startingEpisode').addEventListener('input', () => { episodeManual = true; episodePreview(); updateAvailability(); });
+$('minLength').addEventListener('input', updateAvailability);
+$('updates').addEventListener('click', action(async () => {
+  $('updates').disabled = true;
+  $('updates').textContent = 'Checking…';
+  try { await api.checkUpdates(); } finally { $('updates').disabled = busy; $('updates').textContent = 'Updates'; }
+}));
 $('folderPath').addEventListener('input', updateAvailability);
 $('destType').addEventListener('change', () => { storeDestination(dest()); syncDestination(); });
-document.querySelectorAll('input[name="mode"]').forEach(el => el.addEventListener('change', () => { $('tvFields').hidden = mode() !== 'tv'; }));
+document.querySelectorAll('input[name="mode"]').forEach(el => el.addEventListener('change', () => { syncMode(true); selectModeDestination(); }));
 $('browse').addEventListener('click', action(async () => { const folder = await api.selectFolder(); if (folder) { $('folderPath').value = folder; updateAvailability(); } }));
 $('ripForm').addEventListener('submit', start);
 $('toggleActivity').addEventListener('click', action(async () => { showActivity(!activityVisible); await api.toggleActivity(activityVisible); }));
@@ -218,11 +315,11 @@ for (const [method, callback] of [
   ['onLog', writeLog],
   ['onJobStatus', jobStatus],
   ['onActivityToggle', showActivity],
-  ['onConfigUpdate', action(async () => { await loadConfig(); await refreshDrives(); })]
+  ['onConfigUpdate', action(async () => { await loadConfig(); await refreshDrives(); await refreshEpisodeProgress(); })]
 ]) {
   try { api[method](callback); } catch (err) { reportError(err); }
 }
-(async () => { try { await loadConfig(); } catch (err) { showNotice(err.message, true); } await refreshDrives(); })();
+(async () => { try { await loadConfig(); } catch (err) { showNotice(err.message, true); } await refreshDrives(); syncMode(); })();
 setInterval(refreshDrives, 3000);
 setInterval(updateElapsed, 1000);
 })();

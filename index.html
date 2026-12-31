@@ -12,6 +12,7 @@
     <div class="brand"><span class="disc-mark" aria-hidden="true"></span><h1>RIP<span>DISC</span></h1><span class="brand-divider"></span><span class="subtle">MEDIA TERMINAL</span></div>
     <div class="top-actions">
       <button id="refresh" class="button ghost" type="button">Refresh drives</button>
+      <button id="updates" class="button ghost" type="button">Updates</button>
       <button id="settings" class="button outline" type="button">Settings<span aria-hidden="true"> ↗</span></button>
     </div>
   </header>
@@ -33,10 +34,19 @@
           <div class="mode-control" id="ripMode" role="group" aria-labelledby="typeLabel">
             <label class="mode-option"><input type="radio" name="mode" value="movie" checked><span>Movie</span></label>
             <label class="mode-option"><input type="radio" name="mode" value="tv"><span>TV series</span></label>
+            <label class="mode-option"><input type="radio" name="mode" value="anime-movie"><span>Anime movie</span></label>
+            <label class="mode-option"><input type="radio" name="mode" value="anime-series"><span>Anime series</span></label>
           </div>
-          <div id="tvFields" class="field-row" hidden>
-            <div><label for="season">Season</label><input id="season" type="number" min="1" max="99" value="1"></div>
-            <div><label for="minLength">Min. title (min)</label><input id="minLength" type="number" min="1" max="180" value="10"></div>
+          <div id="tvFields" hidden>
+            <div class="field-row">
+              <div><label for="season">Season</label><input id="season" type="number" min="1" max="99" value="1" required></div>
+              <div><label for="discNumber">Disc number</label><input id="discNumber" type="number" min="1" max="999" value="1" required></div>
+            </div>
+            <div class="field-row">
+              <div><label for="startingEpisode">Starting episode</label><input id="startingEpisode" type="number" min="1" max="9999" value="1" required></div>
+              <div><label for="minLength">Min. title (min)</label><input id="minLength" type="number" min="1" max="180" value="10" required></div>
+            </div>
+            <p id="episodeProgress" class="field-note" role="status"></p>
           </div>
         </fieldset>
         <fieldset class="panel">

@@ -1,14 +1,17 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, Menu, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, clipboard, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { readConfig, validateJob } = require('./lib/workflow');
 const { detectDrives } = require('./lib/platform');
 const { runRip } = require('./lib/ripper');
+const { episodeProgress } = require('./lib/episodes');
+const { checkUpdate, downloadUpdate, RELEASES } = require('./lib/updates');
+const { spawn } = require('node:child_process');
 
 let mainWindow, settingsWindow, activeJob = false, detection, configPath;
-let activityVisible = true, quitting = false;
+let activityVisible = true, quitting = false, updateInProgress = false;
 const smokeMode = process.env.RIPDISC_SMOKE_TEST === '1' && process.argv.includes('--ripdisc-smoke-test') && Boolean(process.env.RIPDISC_SMOKE_REPORT);
 const diagnostics = [];
 let fixture;
@@ -16,9 +19,11 @@ if (smokeMode) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(),'ripdisc-desktop-test-'));
   app.setPath('userData',profile);
   const drive = process.platform === 'win32' ? 'D' : '/dev/sr0';
-  fixture = { drive, output:path.join(profile,'output'), scanCount:0, folderCount:0 };
+  fixture = { drive, output:path.join(profile,'output'), work:path.join(profile,'work'), label:'SMOKE_DISC', scanCount:0, folderCount:0 };
   fs.mkdirSync(fixture.output,{recursive:true});
-  fs.writeFileSync(path.join(profile,'config.json'),JSON.stringify({nas:{enabled:false,paths:[]},driveLetter:drive,defaultFolder:''}));
+  fs.mkdirSync(path.join(fixture.work,'State'),{recursive:true});
+  fs.writeFileSync(path.join(fixture.work,'State','Smoke Series_S02.txt'),'4\n');
+  fs.writeFileSync(path.join(profile,'config.json'),JSON.stringify({nas:{enabled:false,paths:[]},driveLetter:drive,defaultFolder:'',workRoot:fixture.work}));
 }
 function diagnostic(message) {
   const line = new Date().toISOString() + ' ' + String(message);
@@ -77,7 +82,7 @@ app.whenReady().then(()=>{
     {label:'File',submenu:[{role:'quit'}]},
     {label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
     {label:'View',submenu:[{id:'activity',label:'Show Activity',type:'checkbox',checked:true,click:item=>toggleActivity(item.checked)},{role:'toggleDevTools'}]},
-    {label:'Settings',submenu:[{label:'Configuration',click:openSettings}]}
+    {label:'Settings',submenu:[{label:'Configuration',click:openSettings},{label:'Check for updates',click:updateDialog}]}
   ]));
   createWindow();
   if (smokeMode) require('./lib/desktop-smoke').desktopSmoke({app,getMain:()=>mainWindow,getSettings:()=>settingsWindow,fixture,diagnostics,probe:detectDrives});
@@ -93,7 +98,7 @@ app.on('before-quit',event=>{if(activeJob)event.preventDefault();else quitting=t
 function enumerate() {
   if (smokeMode) {
     fixture.scanCount++;
-    return Promise.resolve([{letter:fixture.drive,label:'SMOKE_DISC',model:'CI fixture optical drive',loaded:true}]);
+    return Promise.resolve([{letter:fixture.drive,label:fixture.label,model:'CI fixture optical drive',loaded:true}]);
   }
   if (!detection) detection=detectDrives().finally(()=>{detection=null;});
   return detection;
@@ -118,6 +123,55 @@ ipcMain.handle('select-file',async event=>{
   return res.canceled?null:res.filePaths[0];
 });
 ipcMain.handle('get-config',getConfig);
+ipcMain.handle('get-episode-progress',(_,args)=>episodeProgress(args,getConfig().workRoot));
+async function openDownloadedUpdate(file) {
+  // A portable package is an executable, not an installer. Launch the new copy
+  // directly from Downloads; do not delete or overwrite the old executable.
+  if (/\.AppImage$|\.exe$/i.test(file)) {
+    await new Promise((resolve,reject)=>{
+      const child=spawn(file,[],{detached:true,stdio:'ignore',windowsHide:false});
+      child.once('error',reject);
+      child.once('spawn',()=>{child.unref();resolve();});
+    });
+  } else {
+    const error=await shell.openPath(file);
+    if(error) { shell.showItemInFolder(file); throw new Error('The package was downloaded and verified. Open it with your package manager: '+file); }
+  }
+}
+async function updateDialog() {
+  if(activeJob || updateInProgress) return;
+  if(smokeMode) { fixture.updateCount=(fixture.updateCount||0)+1;return; }
+  updateInProgress=true;
+  const current=app.getVersion();
+  const ask=options=>dialog.showMessageBox(mainWindow,options);
+  try {
+    let update;
+    try {
+      update=await checkUpdate(current,process.platform,Boolean(process.env.PORTABLE_EXECUTABLE_FILE || process.env.APPIMAGE));
+    } catch {
+      const res=await ask({type:'info',title:'Ripdisc updates',message:'Unable to check the private GitHub release channel.',detail:'Installed version: '+current+'\nSign in once with GitHub CLI (gh auth login) for in-app updates, or open the releases page in your signed-in browser.',buttons:['Open releases','Close'],cancelId:1,defaultId:0});
+      if(res.response===0) await shell.openExternal(RELEASES);
+      return;
+    }
+    if(!update) {
+      await ask({type:'info',title:'Ripdisc updates',message:'Ripdisc '+current+' is up to date.',detail:'Terminal development release channel.',buttons:['OK']});
+      return;
+    }
+    const res=await ask({type:'info',title:'Ripdisc updates',message:'Ripdisc '+update.version+' is available.',detail:'Installed: '+current+'\nDownload '+update.name+' and verify its checksum before opening it.',buttons:['Download and open','Open releases','Cancel'],defaultId:0,cancelId:2});
+    if(res.response===1) { await shell.openExternal(RELEASES);return; }
+    if(res.response!==0 || activeJob) return;
+    send('log','Downloading Ripdisc '+update.version+'…\n');
+    const file=await downloadUpdate(update,app.getPath('downloads'));
+    send('log','Verified update: '+file+'\n');
+    await openDownloadedUpdate(file);
+    if (/\.AppImage$|\.exe$/i.test(file)) app.quit();
+    else await ask({type:'info',title:'Ripdisc updates',message:'Update package opened.',detail:'Finish installing the package in your package manager, then restart Ripdisc.',buttons:['OK']});
+  } catch(err) {
+    const res=await ask({type:'error',title:'Ripdisc updates',message:'Update could not be completed.',detail:err.message,buttons:['Open releases','Close'],cancelId:1});
+    if(res.response===0) await shell.openExternal(RELEASES);
+  } finally { updateInProgress=false; }
+}
+ipcMain.handle('check-updates',updateDialog);
 ipcMain.handle('save-config',async(_,config)=>{
   if(!config||typeof config!=='object')throw new Error('Invalid configuration.');
   fs.mkdirSync(path.dirname(configPath),{recursive:true});
@@ -129,6 +183,7 @@ ipcMain.handle('save-config',async(_,config)=>{
 ipcMain.handle('start-rip',async(_,args)=>{
   if (smokeMode) throw new Error('Physical ripping is disabled in the desktop smoke test.');
   if(activeJob)throw new Error('A rip is already running.');
+  if(updateInProgress)throw new Error('Finish the update check before starting a rip.');
   const job=validateJob(args,getConfig());
   activeJob=true;
   // Re-check that the chosen drive still exists. Never silently switch to another drive.

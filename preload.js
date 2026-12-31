@@ -10,6 +10,8 @@ function subscribe(channel, callback) {
 contextBridge.exposeInMainWorld('api', {
   detectDiscs: () => ipcRenderer.invoke('detect-discs'),
   getPlatform: () => ipcRenderer.invoke('get-platform'),
+  getEpisodeProgress: data => ipcRenderer.invoke('get-episode-progress', data),
+  checkUpdates: () => ipcRenderer.invoke('check-updates'),
   startRip: data => ipcRenderer.invoke('start-rip', data),
   openSettings: () => ipcRenderer.invoke('open-settings'),
   closeSettings: () => ipcRenderer.invoke('close-settings'),
