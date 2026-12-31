@@ -9,7 +9,30 @@ concurrency:
   group: ripdisc-terminal-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  prepare:
+    if: github.ref == 'refs/heads/terminal-redesign'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: release
+        name: Prepare development draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="ripdisc-terminal-v${VERSION}-${GITHUB_SHA:0:7}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease --title "Ripdisc Terminal $VERSION" --notes "Development-branch build. Windows x64 installer and portable executable; Linux x64 AppImage and Debian package. Ripdisc is unsigned. MakeMKV and HandBrake CLI are external dependencies; NAS uses WinSCP on Windows or OpenSSH SFTP on Linux."
+          fi
   build:
+    needs: prepare
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -26,7 +49,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg-dev libarchive-tools
       - run: npm ci
@@ -34,37 +56,38 @@ jobs:
       - run: npm run ${{ matrix.build }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Ripdisc-${{ matrix.platform }}
-          path: |
-            dist/*.exe
-            dist/*.AppImage
-            dist/*.deb
-          if-no-files-found: error
-          retention-days: 14
+      # Upload directly to release assets, avoiding the account's Actions artifact storage quota.
+      - name: Publish packages to draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          BUILD_PLATFORM: ${{ matrix.platform }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*.exe dist/*.AppImage dist/*.deb)
+          if [ "${#files[@]}" -ne 2 ]; then
+            echo "Expected two desktop packages; found ${#files[@]}"
+            exit 1
+          fi
+          (cd dist && sha256sum $(for file in "${files[@]}"; do basename "$file"; done) > "SHA256SUMS-${BUILD_PLATFORM}.txt")
+          gh release upload "$RELEASE_TAG" "${files[@]}" "dist/SHA256SUMS-${BUILD_PLATFORM}.txt" --clobber
   release:
+    needs: [prepare, build]
     if: github.ref == 'refs/heads/terminal-redesign'
-    needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: Ripdisc-*
-          merge-multiple: true
-          path: packages
-      - name: Publish private development prerelease
+      - name: Verify and publish prerelease
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          TAG="ripdisc-terminal-v${VERSION}-${GITHUB_SHA:0:7}"
-          (cd packages && sha256sum *.exe *.AppImage *.deb > SHA256SUMS.txt)
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" packages/* --clobber
-          else
-            gh release create "$TAG" packages/* --target "$GITHUB_SHA" --prerelease --title "Ripdisc Terminal $VERSION" --notes "Development branch build. Windows x64 installer and portable executable; Linux x64 AppImage and Debian package. Ripdisc is unsigned. MakeMKV and HandBrake CLI are external dependencies; NAS uses WinSCP on Windows or OpenSSH SFTP on Linux."
-          fi
+          ASSETS=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+          for FILE in "Ripdisc-${VERSION}-windows-setup.exe" "Ripdisc-${VERSION}-windows-portable.exe" "Ripdisc-${VERSION}-linux-x64.AppImage" "Ripdisc-${VERSION}-linux-x64.deb" SHA256SUMS-windows.txt SHA256SUMS-linux.txt; do
+            grep -Fxq "$FILE" <<< "$ASSETS" || { echo "Missing release asset: $FILE"; exit 1; }
+          done
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease

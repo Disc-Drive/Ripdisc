@@ -47,7 +47,7 @@
       "target": ["AppImage", "deb"],
       "icon": "build/icon.png",
       "category": "AudioVideo",
-      "artifactName": "Ripdisc-${version}-linux-${arch}.${ext}",
+      "artifactName": "Ripdisc-${version}-linux-x64.${ext}",
       "synopsis": "Disc ripping and NAS archival terminal"
     }
   }

@@ -4,7 +4,7 @@ Ripdisc is a desktop media-ripping application for Windows and Ubuntu/Kubuntu. I
 
 ## Download and run
 
-On the terminal-redesign branch, the desktop packaging workflow builds four x64 files and publishes a development prerelease when both platform jobs pass:
+On the terminal-redesign branch, the desktop packaging workflow builds four x64 files and uploads directly to a draft release and publishes the development prerelease when both platform jobs pass (no Actions artifact storage required):
 
 - Windows installer: Ripdisc-1.1.0-windows-setup.exe
 - Windows portable: Ripdisc-1.1.0-windows-portable.exe
