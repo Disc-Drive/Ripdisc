@@ -1,6 +1,36 @@
+(() => {
 'use strict';
 const $ = id => document.getElementById(id);
 const api = window.api;
+if (!api || typeof api.detectDiscs !== 'function') {
+  $('formNotice').textContent = 'Application connection failed. Close and reopen Ripdisc.';
+  $('formNotice').classList.add('error');
+  $('driveDetails').textContent = 'Electron backend unavailable.';
+  $('driveStatus').textContent = 'Connection failed';
+  console.error('Ripdisc preload bridge is unavailable');
+  return;
+}
+function reportError(err) {
+  const message = err?.message || String(err || 'Unknown application error');
+  showNotice(message, true);
+  console.error(message);
+}
+function action(callback) {
+  return async (...args) => {
+    try { await callback(...args); } catch (err) { reportError(err); }
+  };
+}
+window.addEventListener('error', event => reportError(event.error || event.message));
+window.addEventListener('unhandledrejection', event => reportError(event.reason));
+function savedDestination() {
+  try { return localStorage.getItem('ripdisc.destination'); }
+  catch { return null; }
+}
+function storeDestination(value) {
+  try { localStorage.setItem('ripdisc.destination', value); }
+  catch { /* The selector still works when storage is unavailable. */ }
+}
+
 let config = { nas: { paths: [] } };
 let drives = [], scanning = false, busy = false, activityVisible = true, startedAt = 0, titleDirty = false, follow = true;
 let selectionKey = '', logBuffer = '', scanFailed = false, logFrame = null;
@@ -90,7 +120,7 @@ async function loadConfig() {
   }
   $('destType').replaceChildren(...opts);
   // On first setup prefer configured NAS destinations, retaining existing choices later.
-  const saved = localStorage.getItem('ripdisc.destination');
+  const saved = savedDestination();
   const preferred = saved || (opts.length > 1 ? opts[1].value : current);
   $('destType').value = opts.some(o => o.value === preferred) ? preferred : 'local';
   if (!$('folderPath').value) $('folderPath').value = config.defaultFolder || '';
@@ -167,26 +197,32 @@ function showActivity(visible) {
   $('toggleActivity').setAttribute('aria-pressed', String(visible));
 }
 $('refresh').addEventListener('click', refreshDrives);
-$('settings').addEventListener('click', () => api.openSettings());
+$('settings').addEventListener('click', action(() => api.openSettings()));
 $('driveSelect').addEventListener('change', () => updateDrive(true));
 $('discName').addEventListener('input', () => { titleDirty = true; updateAvailability(); });
 $('folderPath').addEventListener('input', updateAvailability);
-$('destType').addEventListener('change', () => { localStorage.setItem('ripdisc.destination', dest()); syncDestination(); });
+$('destType').addEventListener('change', () => { storeDestination(dest()); syncDestination(); });
 document.querySelectorAll('input[name="mode"]').forEach(el => el.addEventListener('change', () => { $('tvFields').hidden = mode() !== 'tv'; }));
-$('browse').addEventListener('click', async () => { const folder = await api.selectFolder(); if (folder) { $('folderPath').value = folder; updateAvailability(); } });
+$('browse').addEventListener('click', action(async () => { const folder = await api.selectFolder(); if (folder) { $('folderPath').value = folder; updateAvailability(); } }));
 $('ripForm').addEventListener('submit', start);
-$('toggleActivity').addEventListener('click', () => { showActivity(!activityVisible); api.toggleActivity(activityVisible); });
-$('copyLog').addEventListener('click', () => api.copyLog(logBuffer || $('log').textContent));
+$('toggleActivity').addEventListener('click', action(async () => { showActivity(!activityVisible); await api.toggleActivity(activityVisible); }));
+$('copyLog').addEventListener('click', action(() => api.copyLog(logBuffer || $('log').textContent)));
 $('clearLog').addEventListener('click', () => { if (!busy) { logBuffer = ''; if (logFrame !== null) { cancelAnimationFrame(logFrame); logFrame = null; } $('log').textContent = 'No activity to display.'; } });
 $('log').addEventListener('scroll', () => {
   const el = $('log');
   follow = el.scrollHeight - el.scrollTop - el.clientHeight < 12;
   $('followStatus').textContent = follow ? 'Auto-scroll on' : 'Auto-scroll paused';
 });
-api.onLog(writeLog);
-api.onJobStatus(jobStatus);
-api.onActivityToggle(showActivity);
-api.onConfigUpdate(async () => { try { await loadConfig(); await refreshDrives(); } catch (err) { showNotice(err.message, true); } });
+// Keep initial drive/config loading independent of event subscriptions.
+for (const [method, callback] of [
+  ['onLog', writeLog],
+  ['onJobStatus', jobStatus],
+  ['onActivityToggle', showActivity],
+  ['onConfigUpdate', action(async () => { await loadConfig(); await refreshDrives(); })]
+]) {
+  try { api[method](callback); } catch (err) { reportError(err); }
+}
 (async () => { try { await loadConfig(); } catch (err) { showNotice(err.message, true); } await refreshDrives(); })();
 setInterval(refreshDrives, 3000);
 setInterval(updateElapsed, 1000);
+})();

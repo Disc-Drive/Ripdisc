@@ -1,18 +1,26 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
+
+// Never return ipcRenderer or Electron event objects through contextBridge.
+// Electron 29+ actively restricts exposing ipcRenderer to web content.
+function subscribe(channel, callback) {
+  if (typeof callback !== 'function') throw new TypeError('Expected a callback');
+  ipcRenderer.on(channel, (_event, payload) => { callback(payload); });
+}
 contextBridge.exposeInMainWorld('api', {
   detectDiscs: () => ipcRenderer.invoke('detect-discs'),
   getPlatform: () => ipcRenderer.invoke('get-platform'),
   startRip: data => ipcRenderer.invoke('start-rip', data),
   openSettings: () => ipcRenderer.invoke('open-settings'),
+  closeSettings: () => ipcRenderer.invoke('close-settings'),
   toggleActivity: visible => ipcRenderer.invoke('toggle-activity', visible),
   copyLog: content => ipcRenderer.invoke('copy-log', content),
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   selectFile: () => ipcRenderer.invoke('select-file'),
   getConfig: () => ipcRenderer.invoke('get-config'),
   saveConfig: config => ipcRenderer.invoke('save-config', config),
-  onLog: cb => ipcRenderer.on('log', (_, data) => cb(data)),
-  onJobStatus: cb => ipcRenderer.on('job-status', (_, status) => cb(status)),
-  onConfigUpdate: cb => ipcRenderer.on('config-updated', () => cb()),
-  onActivityToggle: cb => ipcRenderer.on('toggle-activity', (_, visible) => cb(visible))
+  onLog: cb => { subscribe('log', cb); },
+  onJobStatus: cb => { subscribe('job-status', cb); },
+  onConfigUpdate: cb => { subscribe('config-updated', cb); },
+  onActivityToggle: cb => { subscribe('toggle-activity', cb); }
 });

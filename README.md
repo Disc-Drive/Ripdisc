@@ -6,10 +6,10 @@ Ripdisc is a desktop media-ripping application for Windows and Ubuntu/Kubuntu. I
 
 On the terminal-redesign branch, the desktop packaging workflow builds four x64 files and uploads directly to a draft release and publishes the development prerelease when both platform jobs pass (no Actions artifact storage required):
 
-- Windows installer: Ripdisc-1.1.0-windows-setup.exe
-- Windows portable: Ripdisc-1.1.0-windows-portable.exe
-- Linux AppImage: Ripdisc-1.1.0-linux-x64.AppImage
-- Debian/Ubuntu package: Ripdisc-1.1.0-linux-x64.deb
+- Windows installer: Ripdisc-1.1.1-windows-setup.exe
+- Windows portable: Ripdisc-1.1.1-windows-portable.exe
+- Linux AppImage: Ripdisc-1.1.1-linux-x64.AppImage
+- Debian/Ubuntu package: Ripdisc-1.1.1-linux-x64.deb
 
 Install the Windows installer or Debian package and open Ripdisc from the application menu. The portable EXE runs directly. For AppImage, use your file manager to allow execution, then double-click; on systems lacking FUSE support the Debian package is the simplest alternative. Packages are unsigned. No Node.js, npm or manually launched PowerShell script is required after installation.
 
@@ -48,4 +48,4 @@ npm start
 
 On Windows run `npm run build:win`; on Ubuntu/Kubuntu run `npm run build:linux`. Packages are placed in dist/. The private GitHub Actions workflow builds natively on both platforms and creates a prerelease from the development branch only.
 
-Tests run with Node's built-in test runner, using mocked drive and external-command adapters plus real local file copying/hash verification. Hardware/MakeMKV/HandBrake/NAS integration should be verified on an actual Windows and Linux workstation.
+Tests run with Node's built-in test runner, using mocked drive and external-command adapters plus real local file copying/hash verification. CI also launches the packaged Electron application on each platform, clicks drive refresh, opens settings, selects a fixture output folder, saves settings, and verifies native drive enumeration without assuming a physical optical drive. No build is published unless these desktop tests pass. Hardware/MakeMKV/HandBrake/NAS integration still requires verification on an actual workstation. If the UI cannot connect to its backend, it now displays an error and writes local diagnostics to ripdisc-diagnostics.log in the application's user-data folder.

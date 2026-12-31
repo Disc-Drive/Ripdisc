@@ -1,6 +1,21 @@
+(() => {
 'use strict';
 const $ = id => document.getElementById(id);
 const api = window.api;
+function reportError(err) {
+  const message = err?.message || String(err || 'Unknown application error');
+  $('settingsNotice').textContent = message;
+  $('settingsNotice').classList.add('error');
+  console.error(message);
+}
+if (!api || typeof api.getConfig !== 'function') {
+  reportError('Application connection failed. Close and reopen Ripdisc.');
+  return;
+}
+function action(callback) { return async (...args) => { try { await callback(...args); } catch (err) { reportError(err); } }; }
+window.addEventListener('error', event => reportError(event.error || event.message));
+window.addEventListener('unhandledrejection', event => reportError(event.reason));
+
 let config = {}, paths = [];
 function showNas() {
   $('nasFields').hidden = !$('enableNAS').checked;
@@ -56,12 +71,12 @@ async function load() {
 }
 $('enableNAS').addEventListener('change', showNas);
 $('addPath').addEventListener('click', () => { paths.push({ name: '', path: '' }); renderPaths(); $('path-' + (paths.length - 1) + '-name').focus(); });
-$('closeSettings').addEventListener('click', () => window.close());
-$('cancelSettings').addEventListener('click', () => window.close());
-$('browseWork').addEventListener('click', async () => { const folder = await api.selectFolder(); if (folder) $('workRoot').value = folder; });
-$('browseDefault').addEventListener('click', async () => { const folder = await api.selectFolder(); if (folder) $('defaultFolder').value = folder; });
-$('browseKey').addEventListener('click', async () => { const file = await api.selectFile(); if (file) $('privateKey').value = file; });
-document.querySelectorAll('.browse-tool').forEach(el => el.addEventListener('click', async () => { const file = await api.selectFile(); if (file) $(el.dataset.target).value = file; }));
+$('closeSettings').addEventListener('click', action(() => api.closeSettings()));
+$('cancelSettings').addEventListener('click', action(() => api.closeSettings()));
+$('browseWork').addEventListener('click', action(async () => { const folder = await api.selectFolder(); if (folder) $('workRoot').value = folder; }));
+$('browseDefault').addEventListener('click', action(async () => { const folder = await api.selectFolder(); if (folder) $('defaultFolder').value = folder; }));
+$('browseKey').addEventListener('click', action(async () => { const file = await api.selectFile(); if (file) $('privateKey').value = file; }));
+document.querySelectorAll('.browse-tool').forEach(el => el.addEventListener('click', action(async () => { const file = await api.selectFile(); if (file) $(el.dataset.target).value = file; })));
 $('settingsForm').addEventListener('submit', async event => {
   event.preventDefault();
   const enabled = $('enableNAS').checked;
@@ -76,7 +91,9 @@ $('settingsForm').addEventListener('submit', async event => {
     nas: { ...config.nas, enabled, host, username, port: Number($('port').value), privateKey: $('privateKey').value.trim(), hostKey: $('hostKey').value.trim(), paths: validPaths },
     tools: Object.fromEntries(['makemkv', 'handbrake', 'winscp', 'sftp'].map(k => [k, $(k).value.trim()])) };
   $('saveSettings').disabled = true;
-  try { await api.saveConfig(next); window.close(); }
+  try { await api.saveConfig(next); await api.closeSettings(); }
   catch (err) { notice.textContent = err.message || 'Unable to save settings.'; notice.classList.add('error'); $('saveSettings').disabled = false; }
 });
 load().catch(err => { $('settingsNotice').textContent = err.message || 'Unable to load settings.'; $('settingsNotice').classList.add('error'); });
+
+})();

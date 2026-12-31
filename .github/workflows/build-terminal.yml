@@ -50,12 +50,41 @@ jobs:
         with:
           node-version: 22
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg-dev libarchive-tools
+        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg-dev libarchive-tools xvfb xauth libgtk-3-0t64 libnss3 libasound2t64
       - run: npm ci
       - run: npm test
       - run: npm run ${{ matrix.build }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Test packaged Windows desktop
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:RIPDISC_SMOKE_TEST = '1'
+          $env:RIPDISC_SMOKE_REPORT = Join-Path $env:RUNNER_TEMP 'ripdisc-desktop-windows.json'
+          $exe = Join-Path $PWD 'dist/win-unpacked/Ripdisc.exe'
+          $process = Start-Process -FilePath $exe -ArgumentList '--ripdisc-smoke-test' -PassThru
+          if (-not $process.WaitForExit(90000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Packaged Ripdisc desktop test timed out.'
+          }
+          if (-not (Test-Path $env:RIPDISC_SMOKE_REPORT)) { throw 'Desktop test did not report results.' }
+          Get-Content $env:RIPDISC_SMOKE_REPORT
+          $report = Get-Content $env:RIPDISC_SMOKE_REPORT -Raw | ConvertFrom-Json
+          if ($process.ExitCode -ne 0 -or -not $report.ok) { throw 'Packaged desktop test failed.' }
+      - name: Test packaged Linux desktop
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          export RIPDISC_SMOKE_TEST=1
+          export RIPDISC_SMOKE_REPORT="$RUNNER_TEMP/ripdisc-desktop-linux.json"
+          set +e
+          xvfb-run -a timeout 90s dist/linux-unpacked/ripdisc --no-sandbox --disable-gpu --ripdisc-smoke-test
+          status=$?
+          set -e
+          if [ -f "$RIPDISC_SMOKE_REPORT" ]; then cat "$RIPDISC_SMOKE_REPORT"; fi
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          node -e "if (!require(process.env.RIPDISC_SMOKE_REPORT).ok) process.exit(1)"
       # Upload directly to release assets, avoiding the account's Actions artifact storage quota.
       - name: Publish packages to draft
         shell: bash
