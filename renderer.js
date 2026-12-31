@@ -6,6 +6,7 @@ let drives = [], scanning = false, busy = false, activityVisible = true, started
 let selectionKey = '', logBuffer = '', scanFailed = false, logFrame = null;
 const steps = ['scan', 'rip', 'encode', 'transfer', 'complete'];
 const drive = () => drives.find(d => d.letter === $('driveSelect').value);
+const driveName = id => /^[A-Z]$/.test(id || '') ? id + ':' : id;
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 const dest = () => $('destType').value;
 function option(value, label) { return new Option(label, value); }
@@ -56,7 +57,7 @@ async function refreshDrives() {
     const changed = JSON.stringify(next) !== JSON.stringify(drives) || !$('driveSelect').options.length || !current;
     drives = next;
     if (changed) {
-      $('driveSelect').replaceChildren(...(drives.length ? drives.map(d => option(d.letter, d.letter + ':  ' + (d.loaded ? d.label || 'Disc inserted' : 'Empty'))) : [option('', 'No optical drives')]));
+      $('driveSelect').replaceChildren(...(drives.length ? drives.map(d => option(d.letter, driveName(d.letter) + '  ' + (d.loaded ? d.label || 'Disc inserted' : 'Empty'))) : [option('', 'No optical drives')]));
       const preferred = current || config.driveLetter?.replace(':', '');
       const preferredDrive = drives.find(d => d.letter === preferred);
       $('driveSelect').value = preferredDrive?.letter || drives.find(d => d.loaded)?.letter || drives[0]?.letter || '';
@@ -153,7 +154,7 @@ async function start(event) {
   $('elapsed').textContent = '00:00';
   logBuffer = '';
   follow = true;
-  writeLog('Starting ' + data.discName + ' from ' + data.driveLetter + ':\n');
+  writeLog('Starting ' + data.discName + ' from ' + driveName(data.driveLetter) + '\n');
   showNotice('Rip in progress.');
   jobStatus({ state: 'running', stage: 'scan', message: 'Preparing rip' });
   try { await api.startRip(data); } catch (err) { jobStatus({ state: 'failed', stage: 'scan', message: err.message || 'Unable to start rip.' }); }

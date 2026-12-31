@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   detectDiscs: () => ipcRenderer.invoke('detect-discs'),
+  getPlatform: () => ipcRenderer.invoke('get-platform'),
   startRip: data => ipcRenderer.invoke('start-rip', data),
   openSettings: () => ipcRenderer.invoke('open-settings'),
   toggleActivity: visible => ipcRenderer.invoke('toggle-activity', visible),

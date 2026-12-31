@@ -14,6 +14,8 @@
       <fieldset class="panel">
         <legend>General</legend>
         <div><label for="driveLetter">Preferred optical drive</label><select id="driveLetter"><option value="">Auto-select available drive</option></select><p class="field-note">You can override this on the rip screen.</p></div>
+        <div><label for="workRoot">Temporary working folder</label><div class="input-action"><input id="workRoot" placeholder="Platform default"><button id="browseWork" type="button" class="button outline">Browse</button></div><p id="workHint" class="field-note"></p></div>
+        <div><label for="encoder">HEVC encoder</label><select id="encoder"><option value="auto">Auto (NVENC when available, otherwise CPU)</option><option value="nvenc_h265">NVIDIA NVENC</option><option value="x265">Software HEVC (CPU)</option></select></div>
         <div><label for="defaultFolder">Default local output folder</label><div class="input-action"><input id="defaultFolder" placeholder="Optional"><button id="browseDefault" type="button" class="button outline">Browse</button></div></div>
       </fieldset>
       <fieldset class="panel">
@@ -24,8 +26,8 @@
             <div><label for="host">Host</label><input id="host" autocomplete="off" placeholder="NAS hostname or IP"></div>
             <div><label for="user">Username</label><input id="user" autocomplete="off" placeholder="SFTP username"></div>
           </div>
-          <div class="field-row"><div><label for="port">SSH port</label><input id="port" type="number" min="1" max="65535" value="22"></div><div><label for="privateKey">Private key (PPK)</label><div class="input-action"><input id="privateKey" placeholder="Optional"><button id="browseKey" type="button" class="button outline">Browse</button></div></div></div>
-          <div class="field-row host-key-row" id="hostKeyRow"><label for="hostKey">SSH host key fingerprint</label><input id="hostKey" placeholder="ssh-ed25519 255 SHA256:…"><p class="field-note">Pin the NAS fingerprint to verify its identity. A blank value preserves legacy connection behavior.</p></div>
+          <div class="field-row"><div><label for="port">SSH port</label><input id="port" type="number" min="1" max="65535" value="22"></div><div><label id="privateKeyLabel" for="privateKey">Private key</label><div class="input-action"><input id="privateKey" placeholder="Optional"><button id="browseKey" type="button" class="button outline">Browse</button></div></div></div>
+          <div class="field-row host-key-row" id="hostKeyRow"><label for="hostKey">SSH host key fingerprint</label><input id="hostKey" placeholder="ssh-ed25519 255 SHA256:…"><p id="hostKeyHint" class="field-note">Pin the NAS fingerprint to verify its identity.</p></div>
         </div>
       </fieldset>
       <fieldset id="destinationsPanel" class="panel" hidden>
@@ -35,10 +37,11 @@
       </fieldset>
       <fieldset class="panel">
         <legend>Ripping tools</legend>
-        <p class="field-note">Leave blank to use the standard Windows installation location.</p>
+        <p id="toolHint" class="field-note">Leave blank to use the standard installation location or PATH.</p>
         <div><label for="makemkv">MakeMKV command</label><div class="input-action"><input id="makemkv" placeholder="makemkvcon64.exe"><button type="button" class="button outline browse-tool" data-target="makemkv">Browse</button></div></div>
         <div><label for="handbrake">HandBrake CLI</label><div class="input-action"><input id="handbrake" placeholder="HandBrakeCLI.exe"><button type="button" class="button outline browse-tool" data-target="handbrake">Browse</button></div></div>
-        <div><label for="winscp">WinSCP command</label><div class="input-action"><input id="winscp" placeholder="WinSCP.com"><button type="button" class="button outline browse-tool" data-target="winscp">Browse</button></div></div>
+        <div id="winScpRow"><label for="winscp">WinSCP command</label><div class="input-action"><input id="winscp" placeholder="WinSCP.com"><button type="button" class="button outline browse-tool" data-target="winscp">Browse</button></div></div>
+        <div id="sftpRow" hidden><label for="sftp">OpenSSH SFTP command</label><div class="input-action"><input id="sftp" placeholder="sftp"><button type="button" class="button outline browse-tool" data-target="sftp">Browse</button></div></div>
       </fieldset>
       <p id="settingsNotice" role="status" class="field-note"></p>
     </main>

@@ -13,16 +13,16 @@ test('drive parsing retains both empty and loaded drives', () => {
   ]);
 });
 test('explicit selected drive overrides preference and stays local', () => {
-  const job = validateJob(args, config);
+  const job = validateJob(args, config, 'win32');
   assert.equal(job.driveLetter, 'E'); assert.equal(job.destinationType, 'local'); assert.equal(job.destination, 'C:\\Media'); assert.equal(job.minLengthSeconds, 3600);
 });
 test('NAS destination and TV settings are routed correctly', () => {
-  const job = validateJob({ ...args, destinationType: 'nas', nasIndex: 0, mode: 'tv', season: '3', minLength: '12' }, config);
+  const job = validateJob({ ...args, destinationType: 'nas', nasIndex: 0, mode: 'tv', season: '3', minLength: '12' }, config, 'win32');
   assert.equal(job.destination, '/media'); assert.equal(job.season, 3); assert.equal(job.minLengthSeconds, 720); assert.equal(job.nas.host, 'nas');
 });
 test('invalid filename, drive, path, destination and season are rejected', () => {
   for (const overrides of [{ discName: '../evil' }, { discName: 'CON' }, { driveLetter: '1' }, { localPath: 'relative' }, { destinationType: 'nas', nasIndex: 9 }, { mode: 'tv', season: -1, minLength: 1 }]) {
-    assert.throws(() => validateJob({ ...args, ...overrides }, config));
+    assert.throws(() => validateJob({ ...args, ...overrides }, config, 'win32'));
   }
 });
 test('configuration migrates existing fields without changing source', () => {

@@ -1,34 +1,51 @@
-# Ripdisc — Terminal redesign
-Windows desktop video disc ripping application with a compact terminal interface and the existing MakeMKV / HandBrake / WinSCP workflow.
+# Ripdisc Terminal
 
-This development branch keeps the original project's video ripping pipeline. It does not add game dumping, audio CD extraction, or OmniDrive firmware flashing yet.
+Ripdisc is a desktop media-ripping application for Windows and Ubuntu/Kubuntu. It retains the original MakeMKV, HandBrake and NAS workflow, with a cross-platform Node backend instead of a PowerShell script.
 
-## Run
-Install Node.js, MakeMKV, HandBrake CLI, and (if using SFTP) WinSCP. Then:
-```powershell
+## Download and run
+
+On the terminal-redesign branch, the desktop packaging workflow builds four x64 files and publishes a development prerelease when both platform jobs pass:
+
+- Windows installer: Ripdisc-1.1.0-windows-setup.exe
+- Windows portable: Ripdisc-1.1.0-windows-portable.exe
+- Linux AppImage: Ripdisc-1.1.0-linux-x64.AppImage
+- Debian/Ubuntu package: Ripdisc-1.1.0-linux-x64.deb
+
+Install the Windows installer or Debian package and open Ripdisc from the application menu. The portable EXE runs directly. For AppImage, use your file manager to allow execution, then double-click; on systems lacking FUSE support the Debian package is the simplest alternative. Packages are unsigned. No Node.js, npm or manually launched PowerShell script is required after installation.
+
+## One-time ripping prerequisites
+
+Install MakeMKV and HandBrake CLI for your platform (GUI HandBrake alone might not include HandBrakeCLI). Their executables can be on PATH or configured in Settings. MakeMKV licensing and supported optical hardware still apply.
+
+Windows: existing MakeMKV/HandBrake installation locations are detected. SFTP uses WinSCP, retaining the existing NAS configuration and PPK option.
+
+Ubuntu/Kubuntu: install HandBrake CLI, OpenSSH client, and eject with your distribution package manager, and MakeMKV using its Linux installation instructions. The optical drive must be accessible to your user (typically via the desktop session/udev and the optical-drive group). Ripdisc runs as your normal desktop user, not root.
+
+Linux SFTP uses OpenSSH with strict host verification. Set your existing OpenSSH private key or use your SSH agent. The PuTTY PPK format used by WinSCP is not accepted by OpenSSH: configure an OpenSSH-format key on Linux. Pin the NAS SHA256 host key fingerprint in Settings or use the system's already trusted known_hosts entry. No NAS password is stored in Ripdisc.
+
+## Workflow
+
+1. Insert a supported movie/TV disc; choose the optical drive and edit the title if necessary.
+2. Select Movie or TV series. TV mode retains episode numbering by season and allows a minimum title length.
+3. Select local output or a configured NAS destination.
+4. Start the rip and view the stage progress and log. Settings lets you choose the encoding engine and working directory.
+
+The default HEVC encoder uses NVIDIA NVENC when detected and falls back to CPU x265 if unavailable. Explicit NVIDIA/CPU choices are available. The original quality 18, 1080p MP4 workflow is retained.
+
+Configuration seeds from the repository's existing config.json and is saved to per-user application data. The default working path is C:\Rips on Windows and ~/Rips on Linux. A local file is SHA-256 verified and will not overwrite a different existing file. Successful NAS uploads are not independently remote-checksum-verified. The application retains the working files of failed jobs and removes only the successful job's temporary files. Windows NAS configuration without a fingerprint retains the legacy unpinned-host warning; Linux always verifies host identity.
+
+This release does not yet add audio CD, game disc, cartridge, or OmniDrive support.
+
+## Build from source
+
+Node.js 22 is recommended for development only:
+
+```sh
 npm ci
+npm test
 npm start
 ```
 
-Build the Windows installer:
-```powershell
-npm run build
-```
+On Windows run `npm run build:win`; on Ubuntu/Kubuntu run `npm run build:linux`. Packages are placed in dist/. The private GitHub Actions workflow builds natively on both platforms and creates a prerelease from the development branch only.
 
-## Workflow
-1. Insert a disc and choose its optical drive. The detected title can be edited.
-2. Select Movie or TV series. TV mode retains per-season episode numbering, with a configurable minimum title length.
-3. Select a configured NAS destination or a local folder. Settings retains the original NAS connection fields and adds optional tool locations, a preferred drive, a default local folder, private-key path and host-key fingerprint.
-4. Start the rip. The activity panel reports the current stage and tool output. It can be hidden, copied or cleared when idle.
-
-The original HEVC/NVENC, quality 18, 1080p maximum, MP4 encoding preferences are retained. A compatible NVIDIA encoder is required. Multiple movie titles receive distinct file names.
-
-The app seeds settings from config.json and saves subsequent changes to Electron's userData directory. NAS uploads retain the previous unpinned SSH configuration if a host key is not supplied; pin your NAS fingerprint in Settings. The legacy PPK filename is detected under the user's .ssh directory if present.
-
-Each job uses an isolated temporary directory under C:\Rips\Jobs. Failed jobs retain their files. Local copies are SHA-256 verified before they replace a partial file. NAS transfers still rely on WinSCP's successful result and are not independently remote-checksum-verified. Successful jobs advance TV episode state, clean their own working files and eject the disc.
-
-## Tests
-```powershell
-npm test
-```
-The unit tests cover configuration migration, drive enumeration parsing, drive selection, destination routing, TV options, and input validation. Live optical-drive and NAS testing requires Windows and the actual external tools.
+Tests run with Node's built-in test runner, using mocked drive and external-command adapters plus real local file copying/hash verification. Hardware/MakeMKV/HandBrake/NAS integration should be verified on an actual Windows and Linux workstation.

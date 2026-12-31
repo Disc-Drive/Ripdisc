@@ -1,12 +1,19 @@
 {
   "name": "ripdisc",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Media ripping terminal for MakeMKV and HandBrake",
+  "author": {
+    "name": "Disc-Drive",
+    "email": "100785553+Disc-Drive@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/Disc-Drive/Ripdisc",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build": "electron-builder --publish never",
+    "build:win": "electron-builder --win --x64 --publish never",
+    "build:linux": "electron-builder --linux --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^30.0.0",
@@ -17,19 +24,31 @@
     "productName": "Ripdisc",
     "files": [
       "**/*",
+      "!test/**",
+      "!.github/**",
       "!node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}",
       "!node_modules/*/{test,__tests__,tests,powered-test,example,examples}",
       "!node_modules/*.d.ts",
       "!node_modules/.bin"
     ],
-    "extraResources": [
-      {
-        "from": "ripdisc.ps1",
-        "to": "ripdisc.ps1"
-      }
-    ],
     "win": {
-      "target": "nsis"
+      "target": ["nsis", "portable"],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Ripdisc-${version}-windows-setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "portable": {
+      "artifactName": "Ripdisc-${version}-windows-portable.exe"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "icon": "build/icon.png",
+      "category": "AudioVideo",
+      "artifactName": "Ripdisc-${version}-linux-${arch}.${ext}",
+      "synopsis": "Disc ripping and NAS archival terminal"
     }
   }
 }

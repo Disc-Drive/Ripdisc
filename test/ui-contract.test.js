@@ -21,10 +21,13 @@ for (const [htmlFile, jsFile] of [['index.html', 'renderer.js'], ['settings.html
     assert.ok(html.includes('Content-Security-Policy'));
   });
 }
-test('ripping script is included at exactly the same path expected by app', () => {
+
+test('the desktop executable runs the native Node ripping backend without a PowerShell script', () => {
   const appPackage = JSON.parse(read('package.json'));
-  const resource = appPackage.build.extraResources.find(r => r.to === 'ripdisc.ps1');
-  assert.equal(resource.from, 'ripdisc.ps1');
-  assert.ok(fs.existsSync(path.join(root, resource.from)));
-  assert.match(read('main.js'), /process\.resourcesPath, 'ripdisc\.ps1'/);
+  assert.ok(appPackage.build.win.target.includes('portable'));
+  assert.ok(appPackage.build.win.target.includes('nsis'));
+  assert.ok(appPackage.build.linux.target.includes('AppImage'));
+  assert.ok(appPackage.build.linux.target.includes('deb'));
+  assert.match(read('main.js'), /require\('\s*\.\/lib\/ripper'\)/);
+  assert.ok(!read('main.js').includes('ripdisc.ps1'));
 });

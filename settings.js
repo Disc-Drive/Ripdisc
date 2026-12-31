@@ -25,6 +25,16 @@ function renderPaths() {
 }
 async function load() {
   config = await api.getConfig();
+  const linux = await api.getPlatform() === 'linux';
+  $('workRoot').value = config.workRoot || '';
+  $('encoder').value = config.encoder || 'auto';
+  $('workHint').textContent = linux ? 'Default: ~/Rips' : 'Default: C:\\Rips';
+  $('winScpRow').hidden = linux;
+  $('sftpRow').hidden = !linux;
+  $('privateKeyLabel').textContent = linux ? 'OpenSSH private key (not PPK)' : 'Private key (PPK or configured agent)';
+  $('hostKeyHint').textContent = linux ? 'Use SHA256:… to pin the host. If blank, the server must already be trusted in OpenSSH known_hosts.' : 'Pin the NAS fingerprint to verify its identity. Blank preserves legacy connection behavior.';
+  $('makemkv').placeholder = linux ? 'makemkvcon' : 'makemkvcon64.exe';
+  $('handbrake').placeholder = linux ? 'HandBrakeCLI' : 'HandBrakeCLI.exe';
   const nas = config.nas || {};
   $('enableNAS').checked = !!nas.enabled;
   $('host').value = nas.host || '';
@@ -33,21 +43,22 @@ async function load() {
   $('privateKey').value = nas.privateKey || '';
   $('hostKey').value = nas.hostKey || '';
   $('defaultFolder').value = config.defaultFolder || '';
-  for (const key of ['makemkv', 'handbrake', 'winscp']) $(key).value = config.tools?.[key] || '';
+  for (const key of ['makemkv', 'handbrake', 'winscp', 'sftp']) $(key).value = config.tools?.[key] || '';
   paths = (nas.paths || []).map(p => ({ ...p }));
   renderPaths(); showNas();
   try {
     const drives = await api.detectDiscs();
-    for (const d of drives) $('driveLetter').append(new Option(d.letter + ': · ' + d.model, d.letter));
+    for (const d of drives) $('driveLetter').append(new Option((/^[A-Z]$/.test(d.letter) ? d.letter + ':' : d.letter) + ' · ' + d.model, d.letter));
   } catch { /* Retain the configured drive if enumeration is unavailable. */ }
   const saved = (config.driveLetter || '').replace(':', '');
-  if (saved && ![...$('driveLetter').options].some(o => o.value === saved)) $('driveLetter').append(new Option(saved + ': · Not connected', saved));
+  if (saved && ![...$('driveLetter').options].some(o => o.value === saved)) $('driveLetter').append(new Option(saved + ' · Not connected', saved));
   $('driveLetter').value = saved;
 }
 $('enableNAS').addEventListener('change', showNas);
 $('addPath').addEventListener('click', () => { paths.push({ name: '', path: '' }); renderPaths(); $('path-' + (paths.length - 1) + '-name').focus(); });
 $('closeSettings').addEventListener('click', () => window.close());
 $('cancelSettings').addEventListener('click', () => window.close());
+$('browseWork').addEventListener('click', async () => { const folder = await api.selectFolder(); if (folder) $('workRoot').value = folder; });
 $('browseDefault').addEventListener('click', async () => { const folder = await api.selectFolder(); if (folder) $('defaultFolder').value = folder; });
 $('browseKey').addEventListener('click', async () => { const file = await api.selectFile(); if (file) $('privateKey').value = file; });
 document.querySelectorAll('.browse-tool').forEach(el => el.addEventListener('click', async () => { const file = await api.selectFile(); if (file) $(el.dataset.target).value = file; }));
@@ -61,9 +72,9 @@ $('settingsForm').addEventListener('submit', async event => {
   if (enabled && (!host || !username || !validPaths.length || validPaths.some(p => !p.name.trim() || !p.path.trim()))) {
     notice.textContent = 'Provide a host, username and complete NAS destinations.'; notice.classList.add('error'); return;
   }
-  const next = { ...config, driveLetter: $('driveLetter').value, defaultFolder: $('defaultFolder').value.trim(),
+  const next = { ...config, driveLetter: $('driveLetter').value, defaultFolder: $('defaultFolder').value.trim(), workRoot: $('workRoot').value.trim(), encoder: $('encoder').value,
     nas: { ...config.nas, enabled, host, username, port: Number($('port').value), privateKey: $('privateKey').value.trim(), hostKey: $('hostKey').value.trim(), paths: validPaths },
-    tools: Object.fromEntries(['makemkv', 'handbrake', 'winscp'].map(k => [k, $(k).value.trim()])) };
+    tools: Object.fromEntries(['makemkv', 'handbrake', 'winscp', 'sftp'].map(k => [k, $(k).value.trim()])) };
   $('saveSettings').disabled = true;
   try { await api.saveConfig(next); window.close(); }
   catch (err) { notice.textContent = err.message || 'Unable to save settings.'; notice.classList.add('error'); $('saveSettings').disabled = false; }
