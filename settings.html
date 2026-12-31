@@ -1,141 +1,49 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'">
+  <title>Ripdisc settings</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="aero.css">
-  <link rel="stylesheet" href="motion.css">
 </head>
-
-<body class="settings">
-
-<div class="app">
-
-<h2>NAS Settings</h2>
-
-<div class="panel">
-  <label>
-    <input type="checkbox" id="enableNAS" onchange="toggleFields()">
-    Enable NAS
-  </label>
-</div>
-
-<div id="fields">
-
-<div class="panel">
-  <h3>Connection</h3>
-
-  <input id="host" placeholder="Host">
-  <br><br>
-
-  <input id="user" placeholder="Username">
-</div>
-
-<div class="panel">
-  <h3>Destinations</h3>
-
-  <div id="pathList"></div>
-
-  <br>
-  <button onclick="addPath()">Add New</button>
-</div>
-
-<div class="panel">
-  <h3>Drive Selection</h3>
-
-  <select id="driveLetter">
-    <option value="">Select Drive</option>
-    <option value="D">D:</option>
-    <option value="E">E:</option>
-    <option value="F">F:</option>
-  </select>
-</div>
-
-</div>
-
-<div class="panel">
-  <button onclick="save()">Save</button>
-</div>
-
-</div>
-
-<script>
-let paths = [];
-
-async function load() {
-  const cfg = await window.api.getConfig();
-  if (!cfg) return;
-
-  const nas = cfg.nas || {};
-
-  document.getElementById('enableNAS').checked = nas.enabled || false;
-  document.getElementById('host').value = nas.host || "";
-  document.getElementById('user').value = nas.username || "";
-  document.getElementById('driveLetter').value = cfg.driveLetter || "";
-
-  paths = nas.paths || [];
-
-  renderPaths();
-  toggleFields();
-}
-
-function toggleFields() {
-  const enabled = document.getElementById('enableNAS').checked;
-  document.getElementById('fields').style.display = enabled ? 'block' : 'none';
-}
-
-function renderPaths() {
-  const container = document.getElementById('pathList');
-  container.innerHTML = "";
-
-  paths.forEach((p, i) => {
-    container.innerHTML += `
-      <div>
-        <input value="${p.name}" onchange="updateName(${i}, this.value)">
-        <input value="${p.path}" onchange="updatePath(${i}, this.value)">
-        <button onclick="removePath(${i})">X</button>
-      </div><br>
-    `;
-  });
-}
-
-function addPath() {
-  paths.push({ name: "", path: "" });
-  renderPaths();
-}
-
-function removePath(i) {
-  paths.splice(i, 1);
-  renderPaths();
-}
-
-function updateName(i, value) {
-  paths[i].name = value;
-}
-
-function updatePath(i, value) {
-  paths[i].path = value;
-}
-
-async function save() {
-  const existing = await window.api.getConfig();
-
-  existing.nas = {
-    enabled: document.getElementById('enableNAS').checked,
-    host: document.getElementById('host').value,
-    username: document.getElementById('user').value,
-    paths: paths
-  };
-
-  existing.driveLetter = document.getElementById('driveLetter').value;
-
-  await window.api.saveConfig(existing);
-
-  setTimeout(() => window.close(), 100);
-}
-
-window.onload = load;
-</script>
-
+<body class="settings-page">
+  <header class="topbar"><div class="brand"><span class="disc-mark" aria-hidden="true"></span><h1>Settings</h1></div><button type="button" id="closeSettings" class="button ghost">Close</button></header>
+  <form id="settingsForm">
+    <main class="settings-main">
+      <fieldset class="panel">
+        <legend>General</legend>
+        <div><label for="driveLetter">Preferred optical drive</label><select id="driveLetter"><option value="">Auto-select available drive</option></select><p class="field-note">You can override this on the rip screen.</p></div>
+        <div><label for="defaultFolder">Default local output folder</label><div class="input-action"><input id="defaultFolder" placeholder="Optional"><button id="browseDefault" type="button" class="button outline">Browse</button></div></div>
+      </fieldset>
+      <fieldset class="panel">
+        <legend>NAS connection</legend>
+        <label class="check-row"><input type="checkbox" id="enableNAS">Enable NAS destinations</label>
+        <div id="nasFields" hidden>
+          <div class="form-grid">
+            <div><label for="host">Host</label><input id="host" autocomplete="off" placeholder="NAS hostname or IP"></div>
+            <div><label for="user">Username</label><input id="user" autocomplete="off" placeholder="SFTP username"></div>
+          </div>
+          <div class="field-row"><div><label for="port">SSH port</label><input id="port" type="number" min="1" max="65535" value="22"></div><div><label for="privateKey">Private key (PPK)</label><div class="input-action"><input id="privateKey" placeholder="Optional"><button id="browseKey" type="button" class="button outline">Browse</button></div></div></div>
+          <div class="field-row host-key-row" id="hostKeyRow"><label for="hostKey">SSH host key fingerprint</label><input id="hostKey" placeholder="ssh-ed25519 255 SHA256:…"><p class="field-note">Pin the NAS fingerprint to verify its identity. A blank value preserves legacy connection behavior.</p></div>
+        </div>
+      </fieldset>
+      <fieldset id="destinationsPanel" class="panel" hidden>
+        <legend>NAS destinations</legend>
+        <div id="pathList"></div>
+        <div><button id="addPath" class="button outline" type="button">+ Add destination</button></div>
+      </fieldset>
+      <fieldset class="panel">
+        <legend>Ripping tools</legend>
+        <p class="field-note">Leave blank to use the standard Windows installation location.</p>
+        <div><label for="makemkv">MakeMKV command</label><div class="input-action"><input id="makemkv" placeholder="makemkvcon64.exe"><button type="button" class="button outline browse-tool" data-target="makemkv">Browse</button></div></div>
+        <div><label for="handbrake">HandBrake CLI</label><div class="input-action"><input id="handbrake" placeholder="HandBrakeCLI.exe"><button type="button" class="button outline browse-tool" data-target="handbrake">Browse</button></div></div>
+        <div><label for="winscp">WinSCP command</label><div class="input-action"><input id="winscp" placeholder="WinSCP.com"><button type="button" class="button outline browse-tool" data-target="winscp">Browse</button></div></div>
+      </fieldset>
+      <p id="settingsNotice" role="status" class="field-note"></p>
+    </main>
+    <footer class="settings-actions"><button type="button" id="cancelSettings" class="button outline">Cancel</button><button type="submit" id="saveSettings" class="button primary">Save settings</button></footer>
+  </form>
+  <script src="settings.js"></script>
 </body>
 </html>

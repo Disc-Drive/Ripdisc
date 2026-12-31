@@ -1,11 +1,12 @@
 {
   "name": "ripdisc",
   "version": "1.0.0",
-  "description": "Disc ripping tool with MakeMKV and HandBrake",
+  "description": "Media ripping terminal for MakeMKV and HandBrake",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder"
+    "build": "electron-builder",
+    "test": "node --test test/*.test.js"
   },
   "devDependencies": {
     "electron": "^30.0.0",
@@ -23,8 +24,8 @@
     ],
     "extraResources": [
       {
-        "from": "Ripdisc.ps1",
-        "to": "Ripdisc.ps1"
+        "from": "ripdisc.ps1",
+        "to": "ripdisc.ps1"
       }
     ],
     "win": {

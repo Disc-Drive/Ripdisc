@@ -1,63 +1,76 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'">
+  <title>Ripdisc</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="aero.css">
-  <link rel="stylesheet" href="motion.css">
 </head>
-
 <body>
-
-<div class="bubbles layer1">
-  <div class="bubble b1"></div>
-  <div class="bubble b2"></div>
-  <div class="bubble b3"></div>
-  <div class="bubble b4"></div>
-</div>
-
-<div class="bubbles layer2">
-  <div class="bubble b5"></div>
-  <div class="bubble b6"></div>
-  <div class="bubble b7"></div>
-  <div class="bubble b8"></div>
-</div>
-
-<div class="bubbles layer3">
-  <div class="bubble b9"></div>
-  <div class="bubble b10"></div>
-  <div class="bubble b11"></div>
-  <div class="bubble b12"></div>
-  <div class="bubble b13"></div>
-  <div class="bubble b14"></div>
-  <div class="bubble b15"></div>
-  <div class="bubble b16"></div>
-</div>
-
-<div class="app">
-
-<h2>Ripdisc</h2>
-
-<div class="panel">
-  <label>Disc Name</label>
-  <input id="discName">
-  <select id="driveSelect"></select>
-</div>
-
-<div class="panel">
-  <h3>Destination</h3>
-  <div id="destContainer"></div>
-</div>
-
-<button class="start-btn" onclick="start()">Start</button>
-
-<div class="panel log-panel">
-  <h3>Activity</h3>
-  <pre id="log"></pre>
-</div>
-
-</div>
-
-<script src="renderer.js"></script>
+  <header class="topbar">
+    <div class="brand"><span class="disc-mark" aria-hidden="true"></span><h1>RIP<span>DISC</span></h1><span class="brand-divider"></span><span class="subtle">MEDIA TERMINAL</span></div>
+    <div class="top-actions">
+      <button id="refresh" class="button ghost" type="button">Refresh drives</button>
+      <button id="settings" class="button outline" type="button">Settings<span aria-hidden="true"> ↗</span></button>
+    </div>
+  </header>
+  <main class="workspace">
+    <section class="job" aria-labelledby="jobTitle">
+      <div class="section-heading">
+        <h2 id="jobTitle">New rip</h2>
+        <span id="driveStatus" class="chip" role="status"><i></i>Scanning</span>
+      </div>
+      <form id="ripForm">
+        <fieldset class="panel">
+          <legend>Source</legend>
+          <label for="driveSelect">Optical drive</label>
+          <select id="driveSelect" required><option value="">Detecting drives…</option></select>
+          <p id="driveDetails" class="field-note">Connect a drive and insert a disc.</p>
+          <label for="discName">Title</label>
+          <input id="discName" placeholder="Disc title" autocomplete="off" required maxlength="120">
+          <div class="field-label" id="typeLabel">Content type</div>
+          <div class="mode-control" id="ripMode" role="group" aria-labelledby="typeLabel">
+            <label class="mode-option"><input type="radio" name="mode" value="movie" checked><span>Movie</span></label>
+            <label class="mode-option"><input type="radio" name="mode" value="tv"><span>TV series</span></label>
+          </div>
+          <div id="tvFields" class="field-row" hidden>
+            <div><label for="season">Season</label><input id="season" type="number" min="1" max="99" value="1"></div>
+            <div><label for="minLength">Min. title (min)</label><input id="minLength" type="number" min="1" max="180" value="10"></div>
+          </div>
+        </fieldset>
+        <fieldset class="panel">
+          <legend>Destination</legend>
+          <label for="destType">Save to</label>
+          <select id="destType"><option value="local">Local folder</option></select>
+          <div id="localFields">
+            <label for="folderPath">Output folder</label>
+            <div class="input-action"><input id="folderPath" placeholder="Choose a folder" autocomplete="off"><button id="browse" class="button outline" type="button">Browse</button></div>
+          </div>
+          <p id="destinationDetails" class="field-note"></p>
+          <div class="output-format"><span>Output</span><strong>MP4 · HEVC</strong></div>
+        </fieldset>
+        <div class="start-zone">
+          <button id="startRip" class="button primary" type="submit" disabled><span>Start rip</span><span aria-hidden="true">→</span></button>
+          <p id="formNotice" role="status" class="field-note">Waiting for a disc.</p>
+        </div>
+      </form>
+    </section>
+    <section id="activityPanel" class="activity" aria-labelledby="activityTitle">
+      <div class="section-heading"><h2 id="activityTitle">Activity</h2><div class="mini-actions"><button id="copyLog" class="button ghost small" type="button">Copy log</button><button id="clearLog" class="button ghost small" type="button">Clear</button></div></div>
+      <div class="status-panel">
+        <div class="status-line"><span id="jobState" class="chip"><i></i>Idle</span><span id="elapsed" class="elapsed">00:00</span></div>
+        <div class="stage-row" aria-label="Rip stages"><span data-stage="scan">Scan</span><span data-stage="rip">Rip</span><span data-stage="encode">Encode</span><span data-stage="transfer">Transfer</span><span data-stage="complete">Done</span></div>
+        <div id="progressTrack" class="progress-track" role="progressbar" aria-label="Current stage progress" aria-valuemin="0" aria-valuemax="100"><div id="progressFill"></div></div>
+        <div class="progress-caption"><span id="stageMessage">Ready for a new job</span><span id="stagePercent"></span></div>
+      </div>
+      <div class="log-panel">
+        <div class="log-header"><span>Process output</span><span id="followStatus">Auto-scroll on</span></div>
+        <pre id="log" tabindex="0" aria-label="Process log" role="log" aria-live="off">No active job. Insert a disc to begin.</pre>
+      </div>
+    </section>
+  </main>
+  <footer class="footer"><span id="footerDrive">Optical drives: scanning</span><span id="footerDest">Destination: local</span><button id="toggleActivity" class="button ghost small" type="button" aria-pressed="true">Hide activity</button></footer>
+  <script src="renderer.js"></script>
 </body>
 </html>
