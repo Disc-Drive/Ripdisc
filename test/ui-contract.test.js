@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
-for (const [htmlFile, jsFile] of [['index.html', 'renderer.js'], ['settings.html', 'settings.js']]) {
+for (const [htmlFile, jsFile] of [['index.html', 'renderer.js'], ['settings.html', 'settings.js'], ['update.html', 'update.js']]) {
   test(htmlFile + ' contains all statically referenced controls and local assets', () => {
     const html = read(htmlFile);
     const js = read(jsFile);

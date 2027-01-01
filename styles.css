@@ -118,3 +118,11 @@ input[type="checkbox"] { accent-color: var(--amber); width: 17px; height: 17px; 
 #episodeProgress { color: var(--cyan); }
 #episodeProgress.error { color: var(--danger); }
 @media (max-width: 690px) { .topbar { gap: 8px; padding-inline: 12px; } .top-actions { gap: 3px; } .top-actions .button { padding-inline: 7px; } }
+
+/* Private release connection and updater */
+#updateNotice { white-space: pre-line; }
+#updateProgressArea progress { display:block; width:100%; height:10px; accent-color:var(--cyan); }
+#tokenPanel { border-top:1px solid var(--edge); padding-top:12px; }
+#tokenPanel summary { cursor:pointer; color:var(--cyan); }
+#tokenPanel[open] > * + * { margin-top:10px; }
+#deviceCode { font-family:var(--mono); letter-spacing:0.12em; }

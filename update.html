@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'">
+  <title>Ripdisc updates</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="settings-page">
+  <header class="topbar"><div class="brand"><span class="disc-mark" aria-hidden="true"></span><h1>Updates</h1></div><button type="button" id="closeUpdate" class="button ghost">Close</button></header>
+  <main class="settings-main">
+    <section class="panel">
+      <div class="output-format"><span>Installed version</span><strong id="currentVersion">Checking…</strong></div>
+      <h2 id="updateTitle">Checking for updates…</h2>
+      <p id="updateNotice" class="field-note" role="status" aria-live="polite"></p>
+      <div id="updateProgressArea" hidden><progress id="updateProgress" max="100"></progress><p id="updateProgressText" class="field-note"></p></div>
+      <button id="downloadUpdate" type="button" class="button primary" hidden>Download and install</button>
+      <button id="checkAgain" type="button" class="button outline">Check for updates</button>
+      <button id="changeAccount" class="button ghost" type="button" hidden>Change GitHub account</button>
+    </section>
+    <section class="panel" id="authPanel" hidden>
+      <h2>Connect GitHub</h2>
+      <p class="field-note">Ripdisc releases are private. Sign in with your GitHub account once to download updates.</p>
+      <button id="loginGitHub" type="button" class="button outline">Sign in with GitHub</button>
+      <div id="deviceArea" hidden><label>GitHub device code</label><div class="input-action"><input type="text" id="deviceCode" readonly><button id="copyCode" type="button" class="button outline">Copy</button></div><button id="openDevice" type="button" class="button ghost">Open GitHub device sign-in</button></div>
+      <details id="tokenPanel">
+        <summary>Use a read-only access token instead</summary>
+        <p class="field-note">Create a fine-grained token for Disc-Drive/Ripdisc with Contents: Read-only access. Paste it below. It is used only for update access.</p>
+        <button id="createToken" type="button" class="button ghost">Create token on GitHub</button>
+        <label for="accessToken">GitHub access token</label>
+        <input id="accessToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+        <label class="check-row"><input id="rememberToken" type="checkbox" checked>Remember securely on this computer</label>
+        <button id="connectToken" type="button" class="button outline">Connect token</button>
+      </details>
+    </section>
+    <button id="cancelUpdate" type="button" class="button ghost" hidden>Cancel operation</button>
+  </main>
+  <script src="update.js"></script>
+</body>
+</html>

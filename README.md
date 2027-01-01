@@ -38,7 +38,7 @@ This release does not yet add audio CD, game disc, cartridge, or OmniDrive suppo
 
 ## Updates
 
-Use the Updates button or Settings > Check for updates. For direct downloads from the private repository, install GitHub CLI and authenticate once with `gh auth login` using an account with access to Disc-Drive/Ripdisc. No token is stored by Ripdisc. The updater checks only published terminal-redesign release tags, picks the correct Windows installed/portable or Linux Debian/AppImage package, downloads to Downloads/Ripdisc-updates, and verifies SHA-256 before opening it. Portable builds run the new copy, leaving the previous executable intact; Debian packages use the system package manager. If GitHub CLI is unavailable or not authenticated, the button offers the releases page in your signed-in browser.
+Use Updates or Settings > Check for updates. The updater accesses the private GitHub release channel using existing GitHub CLI credentials, environment credentials, or a one-time sign-in with an account authorized to access Disc-Drive/Ripdisc. If GitHub CLI is missing, Ripdisc offers to install it through the OS package manager. Alternatively, connect a fine-grained personal access token restricted to Ripdisc with Contents: Read access. Ripdisc only saves a token securely using the OS credential store when requested and available; otherwise it is session-only. No browser release-page fallback is used. It picks the correct Windows installed/portable or Linux Debian/AppImage package, downloads to Downloads/Ripdisc-updates, and verifies SHA-256 before opening it. Portable builds launch the new executable; Debian packages use the system package manager.
 
 ## Build from source
 
