@@ -35,7 +35,8 @@ for(const platform of ['linux','win32'])test(platform+' full mocked rip: native 
   const calls=[],states=[];
   const result=await runRip(job(root,platform),{status:s=>states.push(s)},mocks(platform,calls));
   assert.equal(result.ok,true);
-  assert.equal(await fs.readFile(path.join(root,'destination','Sample Movie.mp4'),'utf8'),'test encoded file');
+  assert.equal(result.outputFolder,path.join(root,'destination','Sample Movie'));
+  assert.equal(await fs.readFile(path.join(root,'destination','Sample Movie','Sample Movie.mp4'),'utf8'),'test encoded file');
   assert.ok(calls.some(c=>c.includes(platform==='win32'?'dev:D:':'dev:/dev/sr0')));
   assert.ok(calls.some(c=>c.includes('nvenc_h265')));
   assert.ok(calls.some(c=>c.includes('x265')));
@@ -48,6 +49,7 @@ test('failed encoding leaves the source and does not eject',()=>fixture(async ro
   const result=await runRip(job(root,'linux'),{},mocks('linux',calls,{failEncode:true}));
   assert.equal(result.ok,false);
   assert.ok(result.jobRoot);
+  assert.equal(path.basename(path.dirname(result.jobRoot)),'Sample Movie');
   assert.deepEqual(await fs.readdir(path.join(result.jobRoot,'MKV')),['title01.mkv']);
   assert.ok(!calls.some(c=>c[0]==='eject'));
 }));
@@ -59,14 +61,14 @@ test('Linux NAS submits an SFTP batch without a shell',()=>fixture(async root=>{
   let batch;
   m.run=async(cmd,args,options)=>{if(cmd==='sftp'){batch=options.input;calls.push([cmd,...args]);return {code:0,stdout:'',stderr:''};}return previous(cmd,args,options);};
   const result=await runRip(j,{},m);
-  assert.equal(result.ok,true);assert.match(batch,/put \*\.mp4 "\/media\/movies\/"/);assert.ok(calls.some(c=>c.includes('-oStrictHostKeyChecking=yes')));
+  assert.equal(result.ok,true);assert.ok(batch.includes('cd "/media/movies/"'));assert.ok(batch.includes('-mkdir "./Sample Movie"\ncd "./Sample Movie"'));assert.match(batch,/put \*\.mp4/);assert.ok(calls.some(c=>c.includes('-oStrictHostKeyChecking=yes')));
 }));
 test('Windows NAS retains WinSCP input and selected destination',()=>fixture(async root=>{
   const calls=[];const j=job(root,'win32');j.destinationType='nas';j.destination='/media/tv';j.encoder='x265';j.nas.hostKey='ssh-ed25519 test-fingerprint';
   const m=mocks('win32',calls);const previous=m.run;let script;
   m.run=async(cmd,args,options)=>{if(cmd==='winscp'){script=await fs.readFile(args.find(a=>a.startsWith('/script=')).slice(8),'utf8');return {code:0,stdout:'',stderr:''};}return previous(cmd,args,options);};
   assert.equal((await runRip(j,{},m)).ok,true);
-  assert.ok(script.includes('sftp://archive@nas:22/'));assert.ok(script.includes('"/media/tv/"'));
+  assert.ok(script.includes('sftp://archive@nas:22/'));assert.ok(script.includes('"/media/tv/"'));assert.ok(script.includes('mkdir "./Sample Movie"\r\noption batch abort\r\ncd "./Sample Movie"'));
 }));
 test('host fingerprint matching rejects mismatches',()=>{
   const key=Buffer.from('example public key');const hash=crypto.createHash('sha256').update(key).digest('base64').replace(/=+$/,'');
@@ -98,4 +100,27 @@ for(const platform of ['linux','win32'])test(platform+' anime NAS verifies exact
   const result=await runRip(j,{},m);
   assert.equal(result.ok,false);assert.match(result.error,/Unable to open NAS destination/);
   assert.ok(scripts[0].includes('cd "/archive/Plex Folders/Anime/Movies/"'));assert.ok(!calls.some(c=>c[0]==='makemkv'));
+}));
+
+for(const platform of ['linux','win32'])for(const discFolders of [true,false])test(platform+' NAS creates and verifies named series directories; discFolders='+discFolders,()=>fixture(async root=>{
+  const calls=[],scripts=[];
+  const j={...job(root,platform),discName:'Example Show',mode:'tv',isTV:true,season:2,discNumber:3,startingEpisode:5,destinationType:'nas',destination:'/library/TV Shows',encoder:'x265',nas:{host:'nas',username:'archive',port:22,discFolders}};
+  const m=mocks(platform,calls);const previous=m.run;
+  m.run=async(cmd,args,options)=>{
+    if(cmd==='sftp'||cmd==='winscp'){
+      scripts.push(cmd==='sftp'?options.input:await fs.readFile(args.find(a=>a.startsWith('/script=')).slice(8),'utf8'));
+      return {code:0,stdout:'',stderr:''};
+    }
+    return previous(cmd,args,options);
+  };
+  const result=await runRip(j,{},m);
+  assert.equal(result.ok,true);
+  assert.equal(result.outputFolder,'/library/TV Shows/Example Show/Season 02'+(discFolders?'/Disc 03 - E05':''));
+  assert.equal(scripts.length,2);
+  assert.ok(scripts[0].includes('cd "/library/TV Shows/"'));assert.ok(!scripts[0].includes('put '));
+  for(const component of ['Example Show','Season 02',...(discFolders?['Disc 03 - E05']:[])]){
+    assert.ok(scripts[1].includes('mkdir "./'+component+'"'));
+    assert.ok(scripts[1].includes('cd "./'+component+'"'));
+  }
+  if(!discFolders)assert.ok(!scripts[1].includes('mkdir "./Disc'));
 }));

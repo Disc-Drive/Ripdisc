@@ -141,7 +141,22 @@ function syncMode(reset = false) {
   if (episodic() && reset) applyDiscMetadata(drive()?.label);
   refreshEpisodeProgress(reset);
 }
+function previewOutputFolder() {
+  if (busy) return;
+  const title=$('discName').value.trim();
+  const local=dest()==='local';
+  const base=local?$('folderPath').value.trim():/^nas_\d+$/.test(dest())?config.nas?.paths?.[Number(dest().slice(4))]?.path:'';
+  if(!base||!title||!window.ripdiscLayout||(episodic()&&!episodeFieldsValid())){
+    $('outputPreview').textContent='';
+    return;
+  }
+  const selected={discName:title,isTV:episodic(),season:Number($('season').value),discNumber:Number($('discNumber').value),destinationType:local?'local':'nas',nas:config.nas};
+  const parts=window.ripdiscLayout.parts(selected,Number($('startingEpisode').value),null);
+  const separator=local&&(/^[A-Za-z]:[\\/]/.test(base)||base.startsWith('\\\\'))?'\\':'/';
+  $('outputPreview').textContent='Output folder: '+base.replace(/[\\/]+$/,'')+separator+parts.join(separator);
+}
 function updateAvailability() {
+  previewOutputFolder();
   const valid = !busy && !scanFailed && (!episodic() || (episodeFieldsValid() && !!episodeData && !episodeLoading && !episodeError)) && !!drive()?.loaded && !!$('discName').value.trim() &&
     (dest() === 'local' ? !!$('folderPath').value.trim() : /^nas_\d+$/.test(dest()) && !!config.nas?.paths?.[Number(dest().slice(4))]?.path);
   $('startRip').disabled = !valid;
@@ -284,6 +299,7 @@ function jobStatus(status) {
   else $('progressTrack').setAttribute('aria-valuenow', String(Math.round(value)));
   $('stagePercent').textContent = value === null ? '' : Math.round(value) + '%';
   $('stageMessage').textContent = status.message || '';
+  if(status.outputFolder) $('outputPreview').textContent='Output folder: '+status.outputFolder;
   if (complete || failed) {
     updateElapsed();
     setBusy(false);
@@ -292,6 +308,7 @@ function jobStatus(status) {
       refreshEpisodeProgress(true);
     }
     writeLog('\n' + status.message + '\n');
+    if(status.outputFolder)$('outputPreview').textContent='Output folder: '+status.outputFolder;
     showNotice(status.message, failed);
     refreshDrives();
   }

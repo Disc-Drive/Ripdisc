@@ -121,7 +121,7 @@ input[type="checkbox"] { accent-color: var(--amber); width: 17px; height: 17px; 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 .host-key-row { display: block; }
 
-#episodeProgress { color: var(--cyan); }
+#episodeProgress, #outputPreview { color: var(--cyan); }
 #episodeProgress.error { color: var(--danger); }
 @media (max-width: 690px) { .topbar { gap: 8px; padding-inline: 12px; } .top-actions { gap: 3px; } .top-actions .button { padding-inline: 7px; } }
 

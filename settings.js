@@ -52,6 +52,7 @@ async function load() {
   $('handbrake').placeholder = linux ? 'HandBrakeCLI' : 'HandBrakeCLI.exe';
   const nas = config.nas || {};
   $('enableNAS').checked = !!nas.enabled;
+  $('nasDiscFolders').checked = nas.discFolders !== false;
   $('host').value = nas.host || '';
   $('user').value = nas.username || '';
   $('port').value = nas.port || 22;
@@ -101,7 +102,7 @@ $('settingsForm').addEventListener('submit', async event => {
     notice.textContent = 'Provide a host, username and complete NAS destinations.'; notice.classList.add('error'); return;
   }
   const next = { ...config, driveLetter: $('driveLetter').value, defaultFolder: $('defaultFolder').value.trim(), workRoot: $('workRoot').value.trim(), encoder: $('encoder').value,
-    nas: { ...config.nas, enabled, host, username, port: Number($('port').value), privateKey: $('privateKey').value.trim(), hostKey: $('hostKey').value.trim(), paths: validPaths },
+    nas: { ...config.nas, enabled, host, username, discFolders:$('nasDiscFolders').checked, port: Number($('port').value), privateKey: $('privateKey').value.trim(), hostKey: $('hostKey').value.trim(), paths: validPaths },
     tools: Object.fromEntries(['makemkv', 'handbrake', 'winscp', 'sftp'].map(k => [k, $(k).value.trim()])) };
   $('saveSettings').disabled = true;
   try { await api.saveConfig(next); await api.closeSettings(); }

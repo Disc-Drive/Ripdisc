@@ -6,10 +6,10 @@ Ripdisc is a desktop media-ripping application for Windows and Ubuntu/Kubuntu. I
 
 On the terminal-redesign branch, the desktop packaging workflow builds four x64 files and uploads directly to a draft release and publishes the development prerelease when both platform jobs pass (no Actions artifact storage required):
 
-- Windows installer: Ripdisc-1.1.3-windows-setup.exe
-- Windows portable: Ripdisc-1.1.3-windows-portable.exe
-- Linux AppImage: Ripdisc-1.1.3-linux-x64.AppImage
-- Debian/Ubuntu package: Ripdisc-1.1.3-linux-x64.deb
+- Windows installer: Ripdisc-1.1.7-windows-setup.exe
+- Windows portable: Ripdisc-1.1.7-windows-portable.exe
+- Linux AppImage: Ripdisc-1.1.7-linux-x64.AppImage
+- Debian/Ubuntu package: Ripdisc-1.1.7-linux-x64.deb
 
 Install the Windows installer or Debian package and open Ripdisc from the application menu. The portable EXE runs directly. For AppImage, use your file manager to allow execution, then double-click; on systems lacking FUSE support the Debian package is the simplest alternative. Packages are unsigned. No Node.js, npm or manually launched PowerShell script is required after installation.
 
@@ -27,8 +27,18 @@ Linux SFTP uses OpenSSH with strict host verification. Set your existing OpenSSH
 
 1. Insert a supported movie/TV disc; choose the optical drive and edit the title if necessary.
 2. Select Movie, TV series, Anime movie, or Anime series. For either series type, declare the season, disc number and starting episode. Ripdisc suggests the next episode from existing season history and recognizes season/disc identifiers when present in optical volume labels. A different disc keeps the series title; change it when switching shows. Override the starting episode whenever needed. Titles that pass the minimum length filter are numbered in natural MakeMKV filename order. A tracked disc suggests its previously recorded range; an overlapping range belonging to another disc is rejected. History advances only after successful output transfer.
-3. Select local output or a configured NAS destination. Matching named destinations (Movies, TV, Anime Movies, Anime Shows/Series) are automatically selected when changing content type. Existing configurations with sibling Movies and TV Shows are automatically migrated to the confirmed nested Anime/Movies and Anime/Shows paths, retaining custom anime destinations. The default config includes both destinations. Ripdisc checks the selected anime NAS folder before it begins ripping.
+3. Select local output or a configured NAS destination. Matching named destinations (Movies, TV, Anime Movies, Anime Shows/Series) are automatically selected when changing content type. Existing configurations with sibling Movies and TV Shows are automatically migrated to the confirmed nested Anime/Movies and Anime/Shows paths, retaining custom anime destinations. The default config includes both destinations. Ripdisc verifies the selected NAS root before it begins ripping. The destination panel previews the named output folder; once title scanning finishes, the exact episode range appears in the activity log.
 4. Start the rip and view the stage progress and log. Settings lets you choose the encoding engine and working directory.
+
+### Output folders
+
+Each movie or anime movie goes in its own title folder. A series uses a title folder, then a season and disc folder named for the episodes actually found. The range is finalized once MakeMKV has read the disc.
+
+- Movie: `Movies/Example Movie/Example Movie.mp4`
+- Series: `TV Shows/Example Show/Season 01/Disc 02 - E05-E08/Example Show S01E05.mp4`
+- Working files: `Rips/Jobs/Example Show/Season 01/Disc 02 - E05-E08 - <unique attempt>/MKV/` and `Final/`.
+
+For NAS libraries that require the standard Plex layout, disable **Organize series output by disc and episode range** in Settings. Finished episodes then go directly into the show’s Season folder, while local and working folders still identify the disc and episode range. Retrying a disc does not overwrite a different local file. Existing output is not moved or renamed.
 
 The default HEVC encoder uses NVIDIA NVENC when detected and falls back to CPU x265 if unavailable. Explicit NVIDIA/CPU choices are available. The original quality 18, 1080p MP4 workflow is retained.
 
