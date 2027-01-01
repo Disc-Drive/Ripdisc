@@ -11,7 +11,7 @@ const { checkUpdate, downloadUpdate, packageFor } = require('./lib/updates');
 const { dependencyStatus, installDependencies } = require('./lib/dependencies');
 const { spawn } = require('node:child_process');
 
-let updateWindow, updateSession;
+let updateWindow, updateSession, activeRipController;
 let mainWindow, settingsWindow, activeJob = false, detection, configPath;
 let activityVisible = true, quitting = false, updateInProgress = false, dependencyInProgress = false;
 const smokeMode = process.env.RIPDISC_SMOKE_TEST === '1' && process.argv.includes('--ripdisc-smoke-test') && Boolean(process.env.RIPDISC_SMOKE_REPORT);
@@ -106,12 +106,9 @@ function createWindow() {
   secureWindow(mainWindow);
   mainWindow.loadFile('index.html');
   mainWindow.once('ready-to-show', () => mainWindow?.show());
-  mainWindow.on('close', event => {
-    if (activeJob && !quitting) {
-      event.preventDefault();
-      dialog.showMessageBox(mainWindow,{type:'info',title:'Rip in progress',message:'Wait for the current rip to finish before closing Ripdisc.'});
-    }
-  });
+  // Closing is always the user's decision. Abort media subprocesses but
+  // never prevent the window from closing or show a confirmation.
+  mainWindow.on('close',stopForExit);
   mainWindow.on('closed',()=>{mainWindow=null;});
 }
 function openSettings() {
@@ -154,8 +151,13 @@ app.whenReady().then(async()=>{
     app.exit(1);
   } else dialog.showErrorBox('Ripdisc startup error',err.message);
 });
-app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',event=>{if(activeJob)event.preventDefault();else quitting=true;});
+function stopForExit(){
+  quitting=true;
+  activeRipController?.abort();
+  updateSession?.controller?.abort();
+}
+app.on('window-all-closed',()=>{if(!smokeMode)app.quit();});
+app.on('before-quit',stopForExit);
 function enumerate() {
   if (smokeMode) {
     fixture.scanCount++;
@@ -209,7 +211,7 @@ function updateDialog() {
   if(smokeMode) fixture.updateCount=(fixture.updateCount||0)+1;
   const session={candidate:null,controller:null};
   updateSession=session;
-  const win=updateWindow=new BrowserWindow({...windowOptions(),parent:mainWindow,modal:true,width:520,height:400,minWidth:420,minHeight:320,title:'Ripdisc Updates',autoHideMenuBar:true,show:false});
+  const win=updateWindow=new BrowserWindow({...windowOptions(),parent:mainWindow,modal:false,width:520,height:400,minWidth:420,minHeight:320,title:'Ripdisc Updates',autoHideMenuBar:true,show:false});
   secureWindow(win);
   win.loadFile('update.html');
   win.once('ready-to-show',()=>{if(!win.isDestroyed())win.show();});
@@ -275,7 +277,17 @@ ipcMain.handle('save-config',async(_,config)=>{
   send('config-updated');
 });
 ipcMain.handle('start-rip',async(_,args)=>{
-  if (smokeMode) throw new Error('Physical ripping is disabled in the desktop smoke test.');
+  if(quitting)throw new Error('Ripdisc is closing.');
+  if(smokeMode){
+    // Simulate an active rip only in the explicitly isolated desktop test;
+    // never invoke any optical or encoder tool from this fixture.
+    if(activeJob)throw new Error('A rip is already running.');
+    activeJob=true;
+    activeRipController=new AbortController();
+    activeRipController.signal.addEventListener('abort',()=>{fixture.ripAbortCount=(fixture.ripAbortCount||0)+1;activeJob=false;},{once:true});
+    send('job-status',{state:'running',stage:'rip',message:'Fixture rip in progress'});
+    return {accepted:true};
+  }
   if(activeJob)throw new Error('A rip is already running.');
   if(updateInProgress || dependencyInProgress)throw new Error('Finish the update or dependency setup before starting a rip.');
   let config=getConfig();
@@ -287,21 +299,24 @@ ipcMain.handle('start-rip',async(_,args)=>{
     const missing=required();
     if(missing.length)throw new Error('Missing tools: '+missing.map(s=>s.label).join(', ')+'. Use Settings > Install missing tools.');
   }
+  if(quitting)throw new Error('Ripdisc is closing.');
   const job=validateJob(args,config);
+  const controller=activeRipController=new AbortController();
   activeJob=true;
   // Re-check that the chosen drive still exists. Never silently switch to another drive.
   try {
     const drives=await enumerate();
+    controller.signal.throwIfAborted();
     const selected=drives.find(d=>d.letter===job.driveLetter);
     if(!selected?.loaded)throw new Error('The selected optical drive no longer contains a disc.');
-  }catch(err){activeJob=false;throw err;}
+  }catch(err){activeJob=false;if(activeRipController===controller)activeRipController=null;throw err;}
   runRip(job,{
     log: message=>send('log',message),
     status: status=>{if(status.state==='complete'||status.state==='failed')activeJob=false;send('job-status',status);}
-  }).catch(err=>{
+  },{signal:controller.signal}).catch(err=>{
     activeJob=false;
     send('log','ERROR: '+err.message+'\n');
     send('job-status',{state:'failed',stage:'scan',message:err.message});
-  });
+  }).finally(()=>{if(activeRipController===controller)activeRipController=null;});
   return {accepted:true};
 });

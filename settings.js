@@ -52,7 +52,7 @@ async function load() {
   $('handbrake').placeholder = linux ? 'HandBrakeCLI' : 'HandBrakeCLI.exe';
   const nas = config.nas || {};
   $('enableNAS').checked = !!nas.enabled;
-  $('nasDiscFolders').checked = nas.discFolders !== false;
+  $('nasDiscFolders').checked = nas.discFolders === true;
   $('host').value = nas.host || '';
   $('user').value = nas.username || '';
   $('port').value = nas.port || 22;

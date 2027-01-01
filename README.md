@@ -6,10 +6,10 @@ Ripdisc is a desktop media-ripping application for Windows and Ubuntu/Kubuntu. I
 
 On the terminal-redesign branch, the desktop packaging workflow builds four x64 files and uploads directly to a draft release and publishes the development prerelease when both platform jobs pass (no Actions artifact storage required):
 
-- Windows installer: Ripdisc-1.1.7-windows-setup.exe
-- Windows portable: Ripdisc-1.1.7-windows-portable.exe
-- Linux AppImage: Ripdisc-1.1.7-linux-x64.AppImage
-- Debian/Ubuntu package: Ripdisc-1.1.7-linux-x64.deb
+- Windows installer: Ripdisc-1.1.8-windows-setup.exe
+- Windows portable: Ripdisc-1.1.8-windows-portable.exe
+- Linux AppImage: Ripdisc-1.1.8-linux-x64.AppImage
+- Debian/Ubuntu package: Ripdisc-1.1.8-linux-x64.deb
 
 Install the Windows installer or Debian package and open Ripdisc from the application menu. The portable EXE runs directly. For AppImage, use your file manager to allow execution, then double-click; on systems lacking FUSE support the Debian package is the simplest alternative. Packages are unsigned. No Node.js, npm or manually launched PowerShell script is required after installation.
 
@@ -35,14 +35,15 @@ Linux SFTP uses OpenSSH with strict host verification. Set your existing OpenSSH
 Each movie or anime movie goes in its own title folder. A series uses a title folder, then a season and disc folder named for the episodes actually found. The range is finalized once MakeMKV has read the disc.
 
 - Movie: `Movies/Example Movie/Example Movie.mp4`
-- Series: `TV Shows/Example Show/Season 01/Disc 02 - E05-E08/Example Show S01E05.mp4`
+- Local series: `TV Shows/Example Show/Season 01/Disc 02 - E05-E08/Example Show S01E05.mp4`
+- NAS series: `TV Shows/Example Show/Season 01/Example Show S01E05.mp4`
 - Working files: `Rips/Jobs/Example Show/Season 01/Disc 02 - E05-E08 - <unique attempt>/MKV/` and `Final/`.
 
-For NAS libraries that require the standard Plex layout, disable **Organize series output by disc and episode range** in Settings. Finished episodes then go directly into the show’s Season folder, while local and working folders still identify the disc and episode range. Retrying a disc does not overwrite a different local file. Existing output is not moved or renamed.
+NAS output defaults to standard Plex show and season folders. For other NAS libraries, enable **Organize series output by disc and episode range** in Settings to add disc folders. Local and working folders always identify the disc and episode range. Retrying a disc does not overwrite a different local file. Existing output is not moved or renamed.
 
 The default HEVC encoder uses NVIDIA NVENC when detected and falls back to CPU x265 if unavailable. Explicit NVIDIA/CPU choices are available. The original quality 18, 1080p MP4 workflow is retained.
 
-Configuration seeds from the repository's existing config.json and is saved to per-user application data. The default working path is C:\Rips on Windows and ~/Rips on Linux. A local file is SHA-256 verified and will not overwrite a different existing file. Successful NAS uploads are not independently remote-checksum-verified. The application retains the working files of failed jobs and removes only the successful job's temporary files. Windows NAS configuration without a fingerprint retains the legacy unpinned-host warning; Linux always verifies host identity.
+Configuration seeds from the repository's existing config.json and is saved to per-user application data. The default working path is C:\Rips on Windows and ~/Rips on Linux. A local file is SHA-256 verified and will not overwrite a different existing file. Successful NAS uploads are not independently remote-checksum-verified. The application retains the working files of failed or canceled jobs and removes only the successful job's temporary files. Closing Ripdisc at any point aborts its active subprocess and exits immediately without a confirmation dialog. Windows NAS configuration without a fingerprint retains the legacy unpinned-host warning; Linux always verifies host identity.
 
 This release does not yet add audio CD, game disc, cartridge, or OmniDrive support.
 

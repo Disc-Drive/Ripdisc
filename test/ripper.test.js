@@ -124,3 +124,28 @@ for(const platform of ['linux','win32'])for(const discFolders of [true,false])te
   }
   if(!discFolders)assert.ok(!scripts[1].includes('mkdir "./Disc'));
 }));
+test('canceling a rip stops the media pipeline and retains named working files without advancing state or ejecting',()=>fixture(async root=>{
+  const controller=new AbortController(),calls=[];
+  const j={...job(root,'linux'),discName:'Example Show',isTV:true,mode:'tv',season:1,discNumber:2,startingEpisode:5,encoder:'x265'};
+  const adapter={platform:'linux',signal:controller.signal,find:key=>key,eject:async()=>{calls.push('eject');},run:async(cmd,args,options)=>{
+    calls.push(cmd);
+    assert.equal(options.signal,controller.signal);
+    if(cmd==='makemkv'){
+      await fs.writeFile(path.join(args.at(-1),'title01.mkv'),'partially ripped title');
+      controller.abort();
+    }
+    return {code:0,stdout:''};
+  }};
+  const result=await runRip(j,{},adapter);
+  assert.equal(result.ok,false);
+  assert.equal(result.canceled,true);
+  assert.deepEqual(calls,['makemkv']);
+  assert.match(path.basename(result.jobRoot),/^Disc 02 - E05 onwards - /);
+  assert.equal(await fs.readFile(path.join(result.jobRoot,'MKV','title01.mkv'),'utf8'),'partially ripped title');
+  assert.deepEqual(await fs.readdir(path.join(root,'work','State')),[]);
+}));
+test('process runner aborts a running subprocess',async()=>{
+  const controller=new AbortController();
+  const output=runProcess(process.execPath,['-e','console.log("started");setInterval(()=>{},1000);'],{signal:controller.signal,timeout:5000,onLine:line=>{if(line==='started')controller.abort();}});
+  await assert.rejects(output,err=>err.name==='AbortError');
+});

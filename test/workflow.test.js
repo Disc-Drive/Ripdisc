@@ -18,9 +18,9 @@ test('explicit selected drive overrides preference and stays local', () => {
 });
 test('NAS destination and TV settings are routed correctly', () => {
   const job = validateJob({ ...args, destinationType: 'nas', nasIndex: 0, mode: 'tv', season: '3', minLength: '12' }, config, 'win32');
-  assert.equal(job.destination, '/media'); assert.equal(job.season, 3); assert.equal(job.minLengthSeconds, 720); assert.equal(job.nas.host, 'nas'); assert.equal(job.nas.discFolders,true);
-  const plex = validateJob({...args,destinationType:'nas',nasIndex:0,mode:'tv',season:'3',minLength:'12'},{...config,nas:{...config.nas,discFolders:false}},'win32');
-  assert.equal(plex.nas.discFolders,false);
+  assert.equal(job.destination, '/media'); assert.equal(job.season, 3); assert.equal(job.minLengthSeconds, 720); assert.equal(job.nas.host, 'nas'); assert.equal(job.nas.discFolders,false);
+  const plex = validateJob({...args,destinationType:'nas',nasIndex:0,mode:'tv',season:'3',minLength:'12'},{...config,nas:{...config.nas,discFolders:true}},'win32');
+  assert.equal(plex.nas.discFolders,true);
 });
 test('invalid filename, drive, path, destination and season are rejected', () => {
   for (const overrides of [{ discName: '../evil' }, { discName: 'CON' }, { driveLetter: '1' }, { localPath: 'relative' }, { destinationType: 'nas', nasIndex: 9 }, { mode: 'tv', season: -1, minLength: 1 }]) {
