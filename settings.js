@@ -69,6 +69,19 @@ async function load() {
   if (saved && ![...$('driveLetter').options].some(o => o.value === saved)) $('driveLetter').append(new Option(saved + ' · Not connected', saved));
   $('driveLetter').value = saved;
 }
+$('installTools').addEventListener('click',action(async()=>{
+  const button=$('installTools');
+  button.disabled=true;button.textContent='Checking/installing…';
+  try{
+    const result=await api.installDependencies();
+    const updated=await api.getConfig();
+    config={...config,tools:updated.tools,dependencySetupVersion:updated.dependencySetupVersion};
+    for(const key of ['makemkv','handbrake','winscp','sftp'])if(updated.tools?.[key])$(key).value=updated.tools[key];
+    const notice=$('settingsNotice');
+    notice.textContent=result.errors?.length?result.errors.join(' · '):'Tools are ready.';
+    notice.classList.toggle('error',Boolean(result.errors?.length));
+  }finally{button.disabled=false;button.textContent='Install missing tools';}
+}));
 $('enableNAS').addEventListener('change', showNas);
 $('addPath').addEventListener('click', () => { paths.push({ name: '', path: '' }); renderPaths(); $('path-' + (paths.length - 1) + '-name').focus(); });
 $('closeSettings').addEventListener('click', action(() => api.closeSettings()));

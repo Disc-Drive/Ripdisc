@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   detectDiscs: () => ipcRenderer.invoke('detect-discs'),
   getPlatform: () => ipcRenderer.invoke('get-platform'),
   getEpisodeProgress: data => ipcRenderer.invoke('get-episode-progress', data),
+  installDependencies: () => ipcRenderer.invoke('install-dependencies'),
   checkUpdates: () => ipcRenderer.invoke('check-updates'),
   startRip: data => ipcRenderer.invoke('start-rip', data),
   openSettings: () => ipcRenderer.invoke('open-settings'),

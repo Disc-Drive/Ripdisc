@@ -8,10 +8,11 @@ const { detectDrives } = require('./lib/platform');
 const { runRip } = require('./lib/ripper');
 const { episodeProgress } = require('./lib/episodes');
 const { checkUpdate, downloadUpdate, RELEASES } = require('./lib/updates');
+const { dependencyStatus, installDependencies } = require('./lib/dependencies');
 const { spawn } = require('node:child_process');
 
 let mainWindow, settingsWindow, activeJob = false, detection, configPath;
-let activityVisible = true, quitting = false, updateInProgress = false;
+let activityVisible = true, quitting = false, updateInProgress = false, dependencyInProgress = false;
 const smokeMode = process.env.RIPDISC_SMOKE_TEST === '1' && process.argv.includes('--ripdisc-smoke-test') && Boolean(process.env.RIPDISC_SMOKE_REPORT);
 const diagnostics = [];
 let fixture;
@@ -36,7 +37,57 @@ function diagnostic(message) {
     fs.appendFileSync(file,line + '\n','utf8');
   } catch { /* Diagnostic failure should not prevent launching the app. */ }
 }
-function getConfig() { return readConfig(configPath, path.join(__dirname, 'config.json')); }
+function getConfig() { return readConfig(configPath, path.join(__dirname, 'config.json'), {persistMigration:true}); }
+function writeConfig(config) {
+  fs.mkdirSync(path.dirname(configPath),{recursive:true});
+  const temp=configPath+'.tmp';
+  fs.writeFileSync(temp,JSON.stringify(config,null,2),{mode:0o600});
+  fs.renameSync(temp,configPath);
+}
+async function setupDependencies({parent,onlyRequired=false,automatic=false}={}) {
+  if(smokeMode){fixture.dependencySetupCount=(fixture.dependencySetupCount||0)+1;return {status:[],errors:[]};}
+  if(dependencyInProgress || activeJob || updateInProgress)return {status:[],errors:['Another Ripdisc operation is running.']};
+  dependencyInProgress=true;
+  const ask=options=>parent&&!parent.isDestroyed()?dialog.showMessageBox(parent,options):dialog.showMessageBox(options);
+  let config=getConfig(), result;
+  try {
+    const installed=dependencyStatus(config,process.platform,undefined,onlyRequired);
+    const missing=installed.filter(s=>!s.installed);
+    if(!missing.length) {
+      if(!automatic)await ask({type:'info',title:'Ripdisc tools',message:'All required tools are installed.',detail:installed.map(s=>s.label+': '+s.executable).join('\n'),buttons:['OK']});
+      result={status:installed,errors:[]};
+      return result;
+    }
+    const confirmation=await ask({type:'question',title:'Ripdisc dependency setup',message:'Install missing media tools?',detail:missing.map(s=>s.label).join('\n')+'\n\n'+(process.platform==='win32'?'Downloads use Windows Package Manager and official MakeMKV installer when needed. Installing accepts the listed package agreements; you may be asked to approve Windows elevation.':'System packages are installed using Ubuntu/Kubuntu APT. MakeMKV is downloaded from its official website and built locally; you will be asked to approve system authentication and its license.'),buttons:['Install missing tools','Skip'],cancelId:1,defaultId:0});
+    if(confirmation.response!==0) return {status:installed,errors:['Installation skipped.']};
+    const log=message=>{
+      send('log','[ SETUP ] '+message+'\n');
+      // Store setup output separately from renderer diagnostics.
+      try{fs.appendFileSync(path.join(app.getPath('userData'),'dependency-setup.log'),String(message)+'\n');}catch{}
+    };
+    if(parent&&!parent.isDestroyed())parent.setProgressBar(2);
+    result=await installDependencies(config,{onlyRequired,log,toolsRoot:path.join(app.getPath('userData'),'tools'),confirmEula:async file=>{
+      const error=await shell.openPath(file);
+      const detail=error?fs.readFileSync(file,'utf8').slice(0,20000):'The official MakeMKV Linux license has been opened for review. Confirm only if you agree to its terms.';
+      const answer=await ask({type:'question',title:'MakeMKV license',message:'Accept MakeMKV license?',detail,buttons:['Accept','Decline'],cancelId:1,defaultId:1});
+      return answer.response===0;
+    }});
+    config=getConfig();
+    const tools={...config.tools};
+    for(const item of result.status)if(item.installed&&['makemkv','handbrake','winscp','sftp'].includes(item.key))tools[item.key]=item.executable;
+    writeConfig({...config,tools,dependencySetupVersion:app.getVersion()});
+    send('config-updated');
+    await ask({type:result.errors.length?'warning':'info',title:'Ripdisc dependency setup',message:result.errors.length?'Some tools could not be installed.':'Media tools are ready.',detail:result.errors.length?result.errors.join('\n')+'\n\nSee dependency-setup.log in the Ripdisc application data folder.':result.status.map(s=>s.label+': '+s.executable).join('\n'),buttons:['OK']});
+    return result;
+  } catch(err) {
+    await ask({type:'error',title:'Ripdisc dependency setup',message:'Installation could not be completed.',detail:err.message,buttons:['OK']});
+    return {status:[],errors:[err.message]};
+  } finally {
+    if(automatic)try {writeConfig({...getConfig(),dependencySetupVersion:app.getVersion()});}catch{}
+    if(parent&&!parent.isDestroyed())parent.setProgressBar(-1);
+    dependencyInProgress=false;
+  }
+}
 function send(channel, ...args) { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args); }
 function windowOptions() { return { backgroundColor:'#111416',webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true} }; }
 function secureWindow(win) {
@@ -76,15 +127,22 @@ function toggleActivity(visible) {
   if(item)item.checked=activityVisible;
   send('toggle-activity',activityVisible);
 }
-app.whenReady().then(()=>{
+app.whenReady().then(async()=>{
   configPath=path.join(app.getPath('userData'),'config.json');
+  if(process.argv.includes('--dependency-setup')&&!smokeMode) {
+    await setupDependencies({automatic:true});
+    app.exit(0);return;
+  }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label:'File',submenu:[{role:'quit'}]},
     {label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
     {label:'View',submenu:[{id:'activity',label:'Show Activity',type:'checkbox',checked:true,click:item=>toggleActivity(item.checked)},{role:'toggleDevTools'}]},
-    {label:'Settings',submenu:[{label:'Configuration',click:openSettings},{label:'Check for updates',click:updateDialog}]}
+    {label:'Settings',submenu:[{label:'Configuration',click:openSettings},{label:'Install missing tools',click:()=>setupDependencies({parent:mainWindow})},{label:'Check for updates',click:updateDialog}]}
   ]));
   createWindow();
+  if(!smokeMode&&getConfig().dependencySetupVersion!==app.getVersion()) {
+    mainWindow.once('ready-to-show',()=>setTimeout(()=>{if(mainWindow&&!mainWindow.isDestroyed()&&!activeJob)setupDependencies({parent:mainWindow,automatic:true}).catch(err=>diagnostic('Dependency setup: '+err.message));},500));
+  }
   if (smokeMode) require('./lib/desktop-smoke').desktopSmoke({app,getMain:()=>mainWindow,getSettings:()=>settingsWindow,fixture,diagnostics,probe:detectDrives});
 }).catch(err=>{
   diagnostic('Startup error: ' + err.stack);
@@ -123,6 +181,7 @@ ipcMain.handle('select-file',async event=>{
   return res.canceled?null:res.filePaths[0];
 });
 ipcMain.handle('get-config',getConfig);
+ipcMain.handle('install-dependencies',event=>setupDependencies({parent:BrowserWindow.fromWebContents(event.sender)}));
 ipcMain.handle('get-episode-progress',(_,args)=>episodeProgress(args,getConfig().workRoot));
 async function openDownloadedUpdate(file) {
   // A portable package is an executable, not an installer. Launch the new copy
@@ -139,7 +198,7 @@ async function openDownloadedUpdate(file) {
   }
 }
 async function updateDialog() {
-  if(activeJob || updateInProgress) return;
+  if(activeJob || updateInProgress || dependencyInProgress) return;
   if(smokeMode) { fixture.updateCount=(fixture.updateCount||0)+1;return; }
   updateInProgress=true;
   const current=app.getVersion();
@@ -174,17 +233,23 @@ async function updateDialog() {
 ipcMain.handle('check-updates',updateDialog);
 ipcMain.handle('save-config',async(_,config)=>{
   if(!config||typeof config!=='object')throw new Error('Invalid configuration.');
-  fs.mkdirSync(path.dirname(configPath),{recursive:true});
-  const temp=configPath+'.tmp';
-  fs.writeFileSync(temp,JSON.stringify(config,null,2),{mode:0o600});
-  fs.renameSync(temp,configPath);
+  writeConfig(config);
   send('config-updated');
 });
 ipcMain.handle('start-rip',async(_,args)=>{
   if (smokeMode) throw new Error('Physical ripping is disabled in the desktop smoke test.');
   if(activeJob)throw new Error('A rip is already running.');
-  if(updateInProgress)throw new Error('Finish the update check before starting a rip.');
-  const job=validateJob(args,getConfig());
+  if(updateInProgress || dependencyInProgress)throw new Error('Finish the update or dependency setup before starting a rip.');
+  let config=getConfig();
+  validateJob(args,config);
+  const required=()=>dependencyStatus({...config,nas:{...config.nas,enabled:args?.destinationType==='nas'}},process.platform,undefined,true).filter(s=>!s.installed&&s.key!=='eject');
+  if(required().length){
+    await setupDependencies({parent:mainWindow,onlyRequired:true});
+    config=getConfig();
+    const missing=required();
+    if(missing.length)throw new Error('Missing tools: '+missing.map(s=>s.label).join(', ')+'. Use Settings > Install missing tools.');
+  }
+  const job=validateJob(args,config);
   activeJob=true;
   // Re-check that the chosen drive still exists. Never silently switch to another drive.
   try {

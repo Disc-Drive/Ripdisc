@@ -15,7 +15,18 @@
       {
         "name": "Criterion Collection",
         "path": "/srv/dev-disk-by-uuid-b0eefe21-583b-4845-b2d8-ee149e9cf200/Home/Plex Folders/Criterion Collection"
+      },
+      {
+        "name": "Anime Movies",
+        "path": "/srv/dev-disk-by-uuid-b0eefe21-583b-4845-b2d8-ee149e9cf200/Home/Plex Folders/Anime/Movies",
+        "contentType": "anime-movie"
+      },
+      {
+        "name": "Anime Shows",
+        "path": "/srv/dev-disk-by-uuid-b0eefe21-583b-4845-b2d8-ee149e9cf200/Home/Plex Folders/Anime/Shows",
+        "contentType": "anime-series"
       }
-    ]
+    ],
+    "animeDestinationsVersion": 1
   }
 }

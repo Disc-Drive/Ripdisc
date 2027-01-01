@@ -103,20 +103,36 @@ function applyDiscMetadata(label, fallback = false) {
   else if (fallback && nextDisc) $('discNumber').value = Math.min(999,nextDisc);
   nextDisc = null;
 }
-function selectModeDestination() {
-  if (!config.nas?.enabled) return;
+function modeDestinationIndex(type = mode()) {
   const names = {
     movie:/^(?:movies?|films?)$/i,
     tv:/^(?:tv(?: shows?| series)?|shows?|series)$/i,
     'anime-movie':/^(?:anime\s*(?:movies?|films?)|(?:movies?|films?)\s*anime)$/i,
-    'anime-series':/^(?:anime(?:\s*(?:tv(?: shows?)?|shows?|series))?|(?:tv|shows?|series)\s*anime)$/i
+    'anime-series':/^(?:anime\s*(?:tv(?: shows?)?|shows?|series)|(?:tv(?: shows?)?|shows?|series)\s*anime)$/i
   };
-  const paths = config.nas.paths || [];
-  const index = paths.findIndex(p=>p.path && names[mode()]?.test(String(p.name||'').replace(/[_-]/g,' ').trim()));
-  // Do not invent a NAS folder. If no anime destination is configured, use the
-  // local selection instead of silently archiving anime into Movies or TV.
-  if (index !== -1) { $('destType').value = 'nas_' + index; syncDestination(); storeDestination(dest()); }
-  else if (mode().startsWith('anime')) { $('destType').value = 'local'; syncDestination(); storeDestination(dest()); }
+  const normalize = value => String(value||'').replace(/[_-]/g,' ').replace(/\s+/g,' ').trim();
+  return (config.nas?.paths || []).findIndex(p=>{
+    if (!p.path) return false;
+    if (p.contentType) return p.contentType===type;
+    const parts=p.path.replace(/\/+$/,'').split('/');
+    const basename=normalize(parts.pop()), parent=normalize(parts.pop());
+    if (/^anime$/i.test(parent)) return (type==='anime-movie' && names.movie.test(basename)) || (type==='anime-series' && names.tv.test(basename));
+    const nameType=Object.keys(names).find(key=>names[key].test(normalize(p.name)));
+    return nameType ? nameType===type : names[type]?.test(basename);
+  });
+}
+function selectModeDestination() {
+  if (!config.nas?.enabled) return;
+  const index = modeDestinationIndex();
+  if (index !== -1) {
+    $('destType').value = 'nas_' + index;
+    syncDestination(); storeDestination(dest());
+  } else if (mode().startsWith('anime')) {
+    // If the user's library structure is unknown, explicitly require a choice.
+    // Never silently redirect an anime rip into the regular TV/Movie folder.
+    $('destType').value = '';
+    syncDestination();
+  }
 }
 function syncMode(reset = false) {
   $('tvFields').hidden = !episodic();
@@ -127,7 +143,7 @@ function syncMode(reset = false) {
 }
 function updateAvailability() {
   const valid = !busy && !scanFailed && (!episodic() || (episodeFieldsValid() && !!episodeData && !episodeLoading && !episodeError)) && !!drive()?.loaded && !!$('discName').value.trim() &&
-    (dest() === 'local' ? !!$('folderPath').value.trim() : !!config.nas?.paths?.[Number(dest().slice(4))]?.path);
+    (dest() === 'local' ? !!$('folderPath').value.trim() : /^nas_\d+$/.test(dest()) && !!config.nas?.paths?.[Number(dest().slice(4))]?.path);
   $('startRip').disabled = !valid;
   if (busy) return;
   if (scanFailed) showNotice('Drive detection failed. Refresh to retry.', true);
@@ -136,6 +152,7 @@ function updateAvailability() {
   else if (episodic() && !episodeFieldsValid()) showNotice('Enter a valid season, disc and starting episode.');
   else if (episodic() && episodeLoading) showNotice('Checking episode history…');
   else if (episodic() && episodeError) showNotice(episodeError, true);
+  else if (!dest()) showNotice('Select an anime destination or configure its NAS folder in Settings.', true);
   else if (dest() === 'local' && !$('folderPath').value.trim()) showNotice('Choose an output folder.');
   else showNotice('Ready to rip.');
 }
@@ -190,22 +207,26 @@ async function refreshDrives() {
 function syncDestination() {
   const local = dest() === 'local';
   $('localFields').hidden = !local;
-  const path = config.nas?.paths?.[Number(dest().slice(4))];
-  $('destinationDetails').textContent = local ? 'Save directly to a local or mounted network folder.' : path?.path || '';
-  $('footerDest').textContent = local ? 'Destination: local' : 'Destination: ' + (path?.name || 'NAS');
+  const path = /^nas_\d+$/.test(dest()) ? config.nas?.paths?.[Number(dest().slice(4))] : null;
+  $('destinationDetails').textContent = !dest() ? 'Anime NAS folder is not configured. Choose a destination or add its path in Settings.' : local ? 'Save directly to a local or mounted network folder.' : path?.path || '';
+  $('footerDest').textContent = !dest() ? 'Destination: not selected' : local ? 'Destination: local' : 'Destination: ' + (path?.name || 'NAS');
   updateAvailability();
 }
 async function loadConfig() {
   config = await api.getConfig();
   const current = $('destType').value;
   const opts = [option('local', 'Local folder')];
+  if (config.nas?.enabled) { const placeholder = option('', 'Choose destination'); placeholder.disabled = true; opts.unshift(placeholder); }
   if (config.nas?.enabled) for (const [i, p] of (config.nas.paths || []).entries()) {
     if (p.path) opts.push(option('nas_' + i, p.name || p.path));
   }
   $('destType').replaceChildren(...opts);
   // On first setup prefer configured NAS destinations, retaining existing choices later.
   const saved = savedDestination();
-  const preferred = saved || (opts.length > 1 ? opts[1].value : current);
+  const standard = modeDestinationIndex();
+  const savedIndex = /^nas_\d+$/.test(saved||'') ? Number(saved.slice(4)) : -1;
+  const savedAnime = savedIndex >= 0 && ['anime-movie','anime-series'].some(type=>modeDestinationIndex(type)===savedIndex);
+  const preferred = mode().startsWith('anime') || savedAnime ? (standard >= 0 ? 'nas_' + standard : '') : saved || (standard >= 0 ? 'nas_' + standard : opts.find(o=>o.value.startsWith('nas_'))?.value || current);
   $('destType').value = opts.some(o => o.value === preferred) ? preferred : 'local';
   if (!$('folderPath').value) $('folderPath').value = config.defaultFolder || '';
   syncDestination();

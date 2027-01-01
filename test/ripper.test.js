@@ -85,3 +85,17 @@ test('process runner keeps argument boundaries and captures progress streams',as
   assert.equal(result.code,0);assert.ok(lines.some(l=>l[1]==='file with spaces'));assert.ok(lines.some(l=>l[1]==='progress'));
   assert.equal(progressFromLine('rip','PRGV:0,30,100'),30);assert.equal(progressFromLine('encode','Encoding: 44.50 %'),44.5);
 });
+for(const platform of ['linux','win32'])test(platform+' anime NAS verifies exact folder before accessing disc',()=>fixture(async root=>{
+  const calls=[],scripts=[];const j=job(root,platform);j.mode='anime-movie';j.destinationType='nas';j.destination='/archive/Plex Folders/Anime/Movies';j.encoder='x265';
+  const m=mocks(platform,calls);const previous=m.run;
+  m.run=async(cmd,args,options)=>{
+    if(cmd==='sftp'||cmd==='winscp'){
+      const script=cmd==='sftp'?options.input:await fs.readFile(args.find(a=>a.startsWith('/script=')).slice(8),'utf8');
+      scripts.push(script);calls.push([cmd,...args]);return {code:1,stdout:'',stderr:'missing folder'};
+    }
+    return previous(cmd,args,options);
+  };
+  const result=await runRip(j,{},m);
+  assert.equal(result.ok,false);assert.match(result.error,/Unable to open NAS destination/);
+  assert.ok(scripts[0].includes('cd "/archive/Plex Folders/Anime/Movies/"'));assert.ok(!calls.some(c=>c[0]==='makemkv'));
+}));

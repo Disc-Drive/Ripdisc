@@ -33,5 +33,9 @@ test('drive and folder validation is platform-specific',()=>{
   assert.equal(validateJob(args,config,'linux').destination,'/home/user/media');
   assert.throws(()=>validateJob({...args,localPath:'C:\\Media'},config,'linux'));
   assert.equal(defaultWorkRoot('linux','/home/user'),'/home/user/Rips');
-  assert.deepEqual(toolDefaults('linux').makemkv,['makemkvcon']);
+  assert.ok(toolDefaults('linux').makemkv.includes('makemkvcon'));
+  const choices=toolDefaults('win32',{ProgramFiles:'C:\\Program Files','ProgramFiles(x86)':'C:\\Program Files (x86)',LOCALAPPDATA:'C:\\Users\\Test\\AppData\\Local'});
+  assert.ok(choices.makemkv.includes('C:\\Program Files\\MakeMKV\\makemkvcon.exe'));
+  assert.ok(choices.makemkv.includes('C:\\Program Files (x86)\\MakeMKV\\makemkvcon64.exe'));
+  assert.ok(choices.handbrake.some(p=>p.includes('WinGet')));
 });
