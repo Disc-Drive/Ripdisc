@@ -1,18 +1,17 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, Menu, clipboard, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, clipboard, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { readConfig, validateJob } = require('./lib/workflow');
-const { detectDrives, resolveTool, runProcess } = require('./lib/platform');
+const { detectDrives } = require('./lib/platform');
 const { runRip } = require('./lib/ripper');
 const { episodeProgress } = require('./lib/episodes');
-const { checkUpdate, checkWithCredentials, downloadUpdate, AuthRequired, TOKEN_PAGE, packageFor } = require('./lib/updates');
-const { credentialStore, credentials, githubCli, cliToken, githubLogin, tokenLike } = require('./lib/update-auth');
+const { checkUpdate, downloadUpdate, packageFor } = require('./lib/updates');
 const { dependencyStatus, installDependencies } = require('./lib/dependencies');
 const { spawn } = require('node:child_process');
 
-let updateWindow, updateSession, updateStore;
+let updateWindow, updateSession;
 let mainWindow, settingsWindow, activeJob = false, detection, configPath;
 let activityVisible = true, quitting = false, updateInProgress = false, dependencyInProgress = false;
 const smokeMode = process.env.RIPDISC_SMOKE_TEST === '1' && process.argv.includes('--ripdisc-smoke-test') && Boolean(process.env.RIPDISC_SMOKE_REPORT);
@@ -131,6 +130,8 @@ function toggleActivity(visible) {
 }
 app.whenReady().then(async()=>{
   configPath=path.join(app.getPath('userData'),'config.json');
+  // The public updater no longer needs its own saved credential.
+  for(const file of ['update-credential.bin','update-credential.bin.tmp'])try{fs.rmSync(path.join(app.getPath('userData'),file),{force:true});}catch{}
   if(process.argv.includes('--dependency-setup')&&!smokeMode) {
     await setupDependencies({automatic:true});
     app.exit(0);return;
@@ -206,10 +207,9 @@ function updateDialog() {
   if(activeJob || dependencyInProgress) return;
   updateInProgress=true;
   if(smokeMode) fixture.updateCount=(fixture.updateCount||0)+1;
-  updateStore ||= credentialStore(app.getPath('userData'),safeStorage);
-  const session={candidate:null,credential:null,controller:null};
+  const session={candidate:null,controller:null};
   updateSession=session;
-  const win=updateWindow=new BrowserWindow({...windowOptions(),parent:mainWindow,modal:true,width:610,height:700,minWidth:460,minHeight:480,title:'Ripdisc Updates',autoHideMenuBar:true,show:false});
+  const win=updateWindow=new BrowserWindow({...windowOptions(),parent:mainWindow,modal:true,width:520,height:400,minWidth:420,minHeight:320,title:'Ripdisc Updates',autoHideMenuBar:true,show:false});
   secureWindow(win);
   win.loadFile('update.html');
   win.once('ready-to-show',()=>{if(!win.isDestroyed())win.show();});
@@ -220,15 +220,9 @@ function updateDialog() {
 }
 const portable=()=>Boolean(process.env.PORTABLE_EXECUTABLE_FILE||process.env.APPIMAGE);
 const updateState=(state,message)=>({state,current:app.getVersion(),message});
-function resultFor(session,update,credential,notice=''){
+function resultFor(session,update,notice=''){
   session.candidate=update;
-  session.credential=credential;
-  return {state:update?'available':'current',current:app.getVersion(),version:update?.version,name:update?.name,size:update?.size,source:credential.source,notice};
-}
-function updateError(error,session){
-  if(session.controller?.signal.aborted)return updateState(session.candidate?'available':'auth-required','Operation canceled.');
-  if(error instanceof AuthRequired)return updateState('auth-required',error.message);
-  return updateState('error',error.message||'Update operation failed.');
+  return {state:update?'available':'current',current:app.getVersion(),version:update?.version,name:update?.name,size:update?.size,notice};
 }
 function reportUpdate(session,payload){
   if(updateSession===session&&updateWindow&&!updateWindow.isDestroyed())updateWindow.webContents.send('update-progress',payload);
@@ -245,74 +239,27 @@ async function operation(session,fn){
   try{return await fn(controller.signal);}
   catch(err){
     if(controller.signal.aborted){
-      if(session.candidate&&session.credential)return resultFor(session,session.candidate,session.credential,'Operation canceled.');
-      return updateState('auth-required','Operation canceled.');
+      if(session.candidate)return resultFor(session,session.candidate,'Operation canceled.');
+      return updateState('canceled','Operation canceled.');
     }
-    return updateError(err,session);
+    return updateState('error',err.message||'Update operation failed.');
   }finally{session.controller=null;}
 }
 function fixtureUpdate(session){
-  return resultFor(session,{version:'9.0.0',...packageFor('9.0.0',process.platform,portable()),size:512},{token:'',source:'CI fixture'});
+  return resultFor(session,{version:'9.0.0',...packageFor('9.0.0',process.platform,portable()),size:512});
 }
-registerUpdate('update-check',session=>operation(session,async()=>{
-  session.candidate=null;session.credential=null;
-  if(smokeMode)return updateState('auth-required','Fixture: GitHub authorization required.');
-  const result=await checkWithCredentials(app.getVersion(),process.platform,portable(),await credentials(updateStore));
-  return resultFor(session,result.update,result.credential);
-}));
-registerUpdate('update-connect',(session,token,remember)=>operation(session,async signal=>{
-  if(!tokenLike(token))return updateState('auth-required','Enter a valid GitHub access token.');
+registerUpdate('update-check',session=>operation(session,async signal=>{
+  session.candidate=null;
   if(smokeMode)return fixtureUpdate(session);
-  const update=await checkUpdate(app.getVersion(),process.platform,portable(),token);
-  if(signal.aborted)return updateState('auth-required','Operation canceled.');
-  let persisted=false;
-  try{persisted=updateStore.save(token,Boolean(remember));}catch{/* The verified token still works for the open update window. */}
-  return resultFor(session,update,{token,source:'Ripdisc'},remember&&!persisted?'System credential storage unavailable. This sign-in is temporary.':'');
+  return resultFor(session,await checkUpdate(app.getVersion(),process.platform,portable(),{signal}));
 }));
-registerUpdate('update-login',session=>operation(session,async signal=>{
-  if(smokeMode)return fixtureUpdate(session);
-  let installed;
-  // resolveTool may return an executable name for PATH lookup even when
-  // absent. Verify it before offering installation.
-  try{installed=githubCli();const probe=await runProcess(installed,['--version'],{timeout:10000,signal});if(probe.code!==0)installed='';}catch{installed='';}
-  if(!installed){
-    const answer=await dialog.showMessageBox(updateWindow,{type:'question',title:'GitHub sign-in',message:'Install GitHub CLI to sign in?',detail:'Ripdisc uses the official GitHub CLI to authorize downloads. You can instead connect a read-only repository token without installing anything.',buttons:['Install and sign in','Cancel'],cancelId:1,defaultId:0});
-    if(answer.response!==0||signal.aborted)return updateState('auth-required','Sign in with GitHub or connect a read-only token.');
-    reportUpdate(session,{message:'Installing GitHub CLI…'});
-    try{
-      if(process.platform==='win32'){
-        const r=await runProcess(resolveTool('winget',null,process.platform),['install','--id','GitHub.cli','--exact','--source','winget','--accept-package-agreements','--accept-source-agreements','--disable-interactivity','--silent'],{timeout:600000,signal});
-        if(r.code!==0)throw new Error('Installation failed.');
-      }else{
-        for(const args of [['/usr/bin/apt-get','update'],['/usr/bin/apt-get','install','-y','gh']]){
-          const r=await runProcess('pkexec',args,{timeout:600000,signal});
-          if(r.code!==0)throw new Error('Installation failed.');
-        }
-      }
-    }catch{ return updateState('auth-required','GitHub CLI could not be installed. Use a read-only access token instead.'); }
-  }
-  if(signal.aborted)return updateState('auth-required','Operation canceled.');
-  try {
-    reportUpdate(session,{message:'Complete GitHub sign-in in your browser.'});
-    await githubLogin({signal,onCode:code=>reportUpdate(session,{code,message:'Enter the displayed device code on GitHub to authorize Ripdisc updates.'})});
-    const token=await cliToken();
-    if(!token)throw new AuthRequired('GitHub did not return a credential. Try a read-only access token.');
-    const update=await checkUpdate(app.getVersion(),process.platform,portable(),token);
-    return resultFor(session,update,{token,source:'GitHub CLI'});
-  }catch(err){return updateState('auth-required',signal.aborted?'Sign-in canceled.':err instanceof AuthRequired?err.message:'GitHub sign-in was not completed. Try again or connect a read-only access token.');}
-}));
-registerUpdate('update-forget',session=>{
-  updateStore.clear();session.candidate=null;session.credential=null;return true;
-});
-registerUpdate('update-open-token',()=>shell.openExternal(TOKEN_PAGE));
-registerUpdate('update-open-device',()=>shell.openExternal('https://github.com/login/device'));
 registerUpdate('update-cancel',session=>{session.controller?.abort();return true;});
 registerUpdate('update-close',()=>{const win=updateWindow;setImmediate(()=>{if(!win.isDestroyed())win.close();});return true;});
 registerUpdate('update-download',session=>operation(session,async signal=>{
-  if(!session.candidate||!session.credential)throw new Error('Check for updates first.');
+  if(!session.candidate)throw new Error('Check for updates first.');
   if(smokeMode){fixture.updateDownloadCount=(fixture.updateDownloadCount||0)+1;return updateState('installed','Fixture package verified.');}
   let last=0;
-  const file=await downloadUpdate(session.candidate,app.getPath('downloads'),session.credential.token,{signal,progress:(bytes,total)=>{
+  const file=await downloadUpdate(session.candidate,app.getPath('downloads'),{signal,progress:(bytes,total)=>{
     if(Date.now()-last>=150||bytes===total){last=Date.now();reportUpdate(session,{bytes,total,message:'Downloading and verifying the release package…'});}
   }});
   if(signal.aborted||updateSession!==session)return updateState('error','Download canceled.');

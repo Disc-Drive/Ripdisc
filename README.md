@@ -38,7 +38,7 @@ This release does not yet add audio CD, game disc, cartridge, or OmniDrive suppo
 
 ## Updates
 
-Use Updates or Settings > Check for updates. The updater accesses the private GitHub release channel using existing GitHub CLI credentials, environment credentials, or a one-time sign-in with an account authorized to access Disc-Drive/Ripdisc. If GitHub CLI is missing, Ripdisc offers to install it through the OS package manager. Alternatively, connect a fine-grained personal access token restricted to Ripdisc with Contents: Read access. Ripdisc only saves a token securely using the OS credential store when requested and available; otherwise it is session-only. No browser release-page fallback is used. It picks the correct Windows installed/portable or Linux Debian/AppImage package, downloads to Downloads/Ripdisc-updates, and verifies SHA-256 before opening it. Portable builds launch the new executable; Debian packages use the system package manager.
+Use Updates or Settings > Check for updates. The updater reads the public GitHub release channel without an account, token, or GitHub CLI. It selects the correct Windows installed/portable or Linux Debian/AppImage package, downloads the matching public release assets to Downloads/Ripdisc-updates, and verifies SHA-256 before opening the package. Portable builds launch the new executable; Debian packages use the system package manager.
 
 ## Build from source
 
@@ -50,6 +50,6 @@ npm test
 npm start
 ```
 
-On Windows run `npm run build:win`; on Ubuntu/Kubuntu run `npm run build:linux`. Packages are placed in dist/. The private GitHub Actions workflow builds natively on both platforms and creates a prerelease from the development branch only.
+On Windows run `npm run build:win`; on Ubuntu/Kubuntu run `npm run build:linux`. Packages are placed in dist/. The GitHub Actions workflow builds natively on both platforms and creates a prerelease from the development branch only.
 
 Tests run with Node's built-in test runner, using mocked drive and external-command adapters plus real local file copying/hash verification. CI also launches the packaged Electron application on each platform, clicks drive refresh, opens settings, selects a fixture output folder, saves settings, checks episode continuation, anime modes and destinations, update-button IPC, and verifies native drive enumeration without assuming a physical optical drive. No build is published unless these desktop tests pass. Hardware/MakeMKV/HandBrake/NAS integration still requires verification on an actual workstation. If the UI cannot connect to its backend, it now displays an error and writes local diagnostics to ripdisc-diagnostics.log in the application's user-data folder.
