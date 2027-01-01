@@ -21,6 +21,8 @@ Windows: existing MakeMKV/HandBrake installation locations are detected. SFTP us
 
 Ubuntu/Kubuntu: the DEB declares HandBrake CLI, OpenSSH client and eject as dependencies. The automatic setup installs missing system packages via APT with system authentication and builds the verified MakeMKV vendor source/binary archives after explicit license acceptance. AppImage users can run the same setup. An Internet connection and system package-manager permissions are required. The optical drive must be accessible to your user (typically via the desktop session/udev and the optical-drive group). Ripdisc runs as your normal desktop user, not root.
 
+In Settings → NAS connection, enter the host, SSH port, username and private key if needed, then select **Detect NAS host key**. Verify the displayed fingerprint against a trusted copy from your NAS, then select **Trust & test connection**. Ripdisc tests SSH authentication and every configured destination without writing to the NAS, and saves the verified fingerprint and settings. Use **Test & save NAS** to retest a previously pinned connection. Changed fingerprints are not automatically trusted.
+
 Linux SFTP uses OpenSSH with strict host verification. Set your existing OpenSSH private key or use your SSH agent. The PuTTY PPK format used by WinSCP is not accepted by OpenSSH: configure an OpenSSH-format key on Linux. Pin the NAS SHA256 host key fingerprint in Settings or use the system's already trusted known_hosts entry. No NAS password is stored in Ripdisc.
 
 ## Workflow

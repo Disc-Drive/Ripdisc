@@ -128,3 +128,10 @@ input[type="checkbox"] { accent-color: var(--amber); width: 17px; height: 17px; 
 /* Public release updater */
 #updateNotice { white-space: pre-line; }
 #updateProgressArea progress { display:block; width:100%; height:10px; accent-color:var(--cyan); }
+
+/* NAS setup shares the existing settings terminal controls. */
+.nas-setup { display:grid; gap:10px; margin:12px 0; }
+.nas-setup .input-action { flex-wrap:wrap; }
+.nas-setup .fingerprint-value { font-family:monospace; overflow-wrap:anywhere; color:var(--text); margin:8px 0; }
+#nasDetected:not([hidden]) { display:grid; gap:8px; }
+#nasSetupNotice { white-space:pre-wrap; overflow-wrap:anywhere; }

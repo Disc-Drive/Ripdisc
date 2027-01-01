@@ -27,6 +27,17 @@
             <div><label for="user">Username</label><input id="user" autocomplete="off" placeholder="SFTP username"></div>
           </div>
           <div class="field-row"><div><label for="port">SSH port</label><input id="port" type="number" min="1" max="65535" value="22"></div><div><label id="privateKeyLabel" for="privateKey">Private key</label><div class="input-action"><input id="privateKey" placeholder="Optional"><button id="browseKey" type="button" class="button outline">Browse</button></div></div></div>
+          <div class="nas-setup">
+            <div class="input-action"><button id="detectNas" type="button" class="button outline">Detect NAS host key</button><button id="testNas" type="button" class="button outline">Test &amp; save NAS</button></div>
+            <div id="nasDetected" hidden>
+              <label for="nasFingerprint">Detected fingerprint</label>
+              <select id="nasFingerprint"></select>
+              <p id="nasFingerprintText" class="fingerprint-value"></p>
+              <p id="nasTrustHint" class="field-note">Compare this fingerprint with the NAS's trusted SSH fingerprint before accepting.</p>
+              <button id="trustNas" class="button primary" type="button">Trust &amp; test connection</button>
+            </div>
+            <p id="nasSetupNotice" class="field-note" role="status" aria-live="polite"></p>
+          </div>
           <div class="field-row host-key-row" id="hostKeyRow"><label for="hostKey">SSH host key fingerprint</label><input id="hostKey" placeholder="ssh-ed25519 255 SHA256:…"><p id="hostKeyHint" class="field-note">Pin the NAS fingerprint to verify its identity.</p></div>
         </div>
       </fieldset>

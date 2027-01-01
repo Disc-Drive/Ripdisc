@@ -6,12 +6,13 @@ const os = require('node:os');
 const { readConfig, validateJob } = require('./lib/workflow');
 const { detectDrives } = require('./lib/platform');
 const { runRip } = require('./lib/ripper');
+const { discoverNas, testNas } = require('./lib/nas-setup');
 const { episodeProgress } = require('./lib/episodes');
 const { checkUpdate, downloadUpdate, packageFor } = require('./lib/updates');
 const { dependencyStatus, installDependencies } = require('./lib/dependencies');
 const { spawn } = require('node:child_process');
 
-let updateWindow, updateSession, activeRipController;
+let updateWindow, updateSession, activeRipController, nasSetupController;
 let mainWindow, settingsWindow, activeJob = false, detection, configPath;
 let activityVisible = true, quitting = false, updateInProgress = false, dependencyInProgress = false;
 const smokeMode = process.env.RIPDISC_SMOKE_TEST === '1' && process.argv.includes('--ripdisc-smoke-test') && Boolean(process.env.RIPDISC_SMOKE_REPORT);
@@ -117,7 +118,7 @@ function openSettings() {
   secureWindow(settingsWindow);
   settingsWindow.loadFile('settings.html');
   settingsWindow.once('ready-to-show',()=>settingsWindow?.show());
-  settingsWindow.on('closed',()=>{settingsWindow=null;});
+  settingsWindow.on('closed',()=>{nasSetupController?.abort();settingsWindow=null;});
 }
 function toggleActivity(visible) {
   activityVisible=Boolean(visible);
@@ -154,6 +155,7 @@ app.whenReady().then(async()=>{
 function stopForExit(){
   quitting=true;
   activeRipController?.abort();
+  nasSetupController?.abort();
   updateSession?.controller?.abort();
 }
 app.on('window-all-closed',()=>{if(!smokeMode)app.quit();});
@@ -186,6 +188,24 @@ ipcMain.handle('select-file',async event=>{
   return res.canceled?null:res.filePaths[0];
 });
 ipcMain.handle('get-config',getConfig);
+function nasSetupHandler(channel, operation) {
+  ipcMain.handle(channel, async (event, data) => {
+    if (!settingsWindow || BrowserWindow.fromWebContents(event.sender)!==settingsWindow) throw new Error('Open NAS Settings first.');
+    if (nasSetupController) throw new Error('A NAS setup operation is already running.');
+    const controller = new AbortController();
+    nasSetupController = controller;
+    try {
+      if (smokeMode) {
+        if (channel==='nas-discover') return [{algorithm:'ssh-ed25519',fingerprint:'ssh-ed25519 255 SHA256:'+'A'.repeat(43)}];
+        fixture.nasTest = data.nas;
+        return {count:data.nas.paths.length};
+      }
+      return await operation(data.nas,data.tools,{signal:controller.signal});
+    } finally { if(nasSetupController===controller)nasSetupController=null; }
+  });
+}
+nasSetupHandler('nas-discover',discoverNas);
+nasSetupHandler('nas-test',testNas);
 ipcMain.handle('install-dependencies',event=>setupDependencies({parent:BrowserWindow.fromWebContents(event.sender)}));
 ipcMain.handle('get-episode-progress',(_,args)=>episodeProgress(args,getConfig().workRoot));
 async function openDownloadedUpdate(file) {

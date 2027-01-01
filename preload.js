@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('api', {
   copyLog: content => ipcRenderer.invoke('copy-log', content),
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   selectFile: () => ipcRenderer.invoke('select-file'),
+  discoverNas: data => ipcRenderer.invoke('nas-discover', data),
+  testNas: data => ipcRenderer.invoke('nas-test', data),
   getConfig: () => ipcRenderer.invoke('get-config'),
   saveConfig: config => ipcRenderer.invoke('save-config', config),
   onLog: cb => { subscribe('log', cb); },
