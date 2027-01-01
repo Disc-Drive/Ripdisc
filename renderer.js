@@ -240,14 +240,26 @@ function setBusy(value) {
   $('startRip').querySelector('span').textContent = value ? 'Ripping…' : 'Start rip';
   if (!value) { for (const el of $('tvFields').querySelectorAll('input')) el.disabled = !episodic(); updateAvailability(); }
 }
+function setFollow(value) {
+  follow = Boolean(value);
+  const button = $('followStatus');
+  button.textContent = follow ? 'Auto-scroll on' : 'Resume auto-scroll';
+  button.disabled = follow;
+}
+function scrollToLatest() {
+  const el = $('log');
+  if (activityVisible && el.clientHeight > 0 && follow) el.scrollTop = el.scrollHeight;
+}
 function writeLog(text) {
   const el = $('log');
   logBuffer += String(text);
   if (logBuffer.length > 500000) logBuffer = '[Earlier output truncated]\n' + logBuffer.slice(-450000);
   if (logFrame === null) logFrame = requestAnimationFrame(() => {
     logFrame = null;
+    const oldTop = el.scrollTop;
     el.textContent = logBuffer;
-    if (follow) el.scrollTop = el.scrollHeight;
+    if (follow) scrollToLatest();
+    else if (activityVisible) el.scrollTop = oldTop;
   });
 }
 function updateElapsed() {
@@ -293,7 +305,7 @@ async function start(event) {
   startedAt = Date.now();
   $('elapsed').textContent = '00:00';
   logBuffer = '';
-  follow = true;
+  setFollow(true);
   writeLog('Starting ' + data.discName + ' from ' + driveName(data.driveLetter) + '\n');
   showNotice('Rip in progress.');
   jobStatus({ state: 'running', stage: 'scan', message: 'Preparing rip' });
@@ -305,6 +317,7 @@ function showActivity(visible) {
   document.querySelector('.workspace').classList.toggle('activity-hidden', !visible);
   $('toggleActivity').textContent = visible ? 'Hide activity' : 'Show activity';
   $('toggleActivity').setAttribute('aria-pressed', String(visible));
+  if (visible) requestAnimationFrame(scrollToLatest);
 }
 $('refresh').addEventListener('click', refreshDrives);
 $('settings').addEventListener('click', action(() => api.openSettings()));
@@ -325,12 +338,17 @@ $('browse').addEventListener('click', action(async () => { const folder = await 
 $('ripForm').addEventListener('submit', start);
 $('toggleActivity').addEventListener('click', action(async () => { showActivity(!activityVisible); await api.toggleActivity(activityVisible); }));
 $('copyLog').addEventListener('click', action(() => api.copyLog(logBuffer || $('log').textContent)));
-$('clearLog').addEventListener('click', () => { if (!busy) { logBuffer = ''; if (logFrame !== null) { cancelAnimationFrame(logFrame); logFrame = null; } $('log').textContent = 'No activity to display.'; } });
+$('clearLog').addEventListener('click', () => { if (!busy) { logBuffer = ''; if (logFrame !== null) { cancelAnimationFrame(logFrame); logFrame = null; } $('log').textContent = 'No activity to display.'; setFollow(true); scrollToLatest(); } });
+$('followStatus').addEventListener('click', () => { setFollow(true); scrollToLatest(); });
 $('log').addEventListener('scroll', () => {
   const el = $('log');
-  follow = el.scrollHeight - el.scrollTop - el.clientHeight < 12;
-  $('followStatus').textContent = follow ? 'Auto-scroll on' : 'Auto-scroll paused';
+  if (!activityVisible || !el.clientHeight) return;
+  setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 12);
 });
+// A window resize or status-panel change can alter the log viewport. Keep
+// following the latest line without scrolling the application itself.
+const logResizeObserver = new ResizeObserver(scrollToLatest);
+logResizeObserver.observe($('log'));
 // Keep initial drive/config loading independent of event subscriptions.
 for (const [method, callback] of [
   ['onLog', writeLog],

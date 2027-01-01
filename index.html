@@ -7,7 +7,7 @@
   <title>Ripdisc</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="main-page">
   <header class="topbar">
     <div class="brand"><span class="disc-mark" aria-hidden="true"></span><h1>RIP<span>DISC</span></h1><span class="brand-divider"></span><span class="subtle">MEDIA TERMINAL</span></div>
     <div class="top-actions">
@@ -75,7 +75,7 @@
         <div class="progress-caption"><span id="stageMessage">Ready for a new job</span><span id="stagePercent"></span></div>
       </div>
       <div class="log-panel">
-        <div class="log-header"><span>Process output</span><span id="followStatus">Auto-scroll on</span></div>
+        <div class="log-header"><span>Process output</span><button id="followStatus" class="button ghost small" type="button" disabled>Auto-scroll on</button></div>
         <pre id="log" tabindex="0" aria-label="Process log" role="log" aria-live="off">No active job. Insert a disc to begin.</pre>
       </div>
     </section>
